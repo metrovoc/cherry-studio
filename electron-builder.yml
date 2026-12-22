@@ -263,10 +263,12 @@ releaseInfo:
 
     🐛 Bug Fixes
     - [Quick Assistant] Removed the colored rectangle around the floating window’s input field. The text cursor still shows where you can type.
+    - [Quick Assistant] Restored missing action labels and prompts in the Quick Assistant settings preview.
 
     <!--LANG:zh-CN-->
     Cherry Studio 2.2.12 - 快捷助手
 
     🐛 问题修复
     - [快捷助手] 移除了悬浮窗输入框获得焦点时出现的彩色边框，保留文本光标以指示输入位置。
+    - [快捷助手] 修复了快捷助手设置预览中操作名称和提示词缺失的问题。
     <!--LANG:END-->
