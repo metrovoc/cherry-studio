@@ -55,8 +55,9 @@ export function prepareCodexBody(body: BodyInit | null | undefined): {
 } {
   if (typeof body !== 'string') return { body }
   try {
-    const parsed = coerceCodexRequestJson(JSON.parse(body))
-    return { body: JSON.stringify(parsed), parsed }
+    const parsed = JSON.parse(body)
+    // Transport selection needs the caller’s stream flag before Codex forces SSE.
+    return { body: JSON.stringify(coerceCodexRequestJson({ ...parsed })), parsed }
   } catch {
     return { body }
   }

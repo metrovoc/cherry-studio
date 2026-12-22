@@ -115,6 +115,7 @@ it('reuses one authenticated socket per thread and traces the full coerced reque
 })
 
 it('keeps explicit session and client IDs on both transports even with an agent cache key', async () => {
+  http.mockResolvedValueOnce(new Response('data: {"type":"response.completed","response":{"id":"r"}}\n\n'))
   const headers = { 'Session-Id': 'configured', 'X-Client-Request-Id': 'turn' }
   for (const stream of [true, false]) {
     await request(url, { method: 'POST', headers, body: JSON.stringify({ stream, prompt_cache_key: 'agent' }) })
@@ -199,6 +200,7 @@ it('lets an active stream finish across a proxy change and retires its socket', 
 it('keeps probes and non-streaming calls on HTTP and hashes chat IDs consistently', async () => {
   await request(url.replace('responses', 'models'))
   await request(url, { method: 'POST', body: '{"stream":true}' })
+  http.mockResolvedValueOnce(new Response('data: {"type":"response.completed","response":{"id":"r"}}\n\n'))
   await request(url, { method: 'POST', headers: { 'x-cherry-codex-topic': 'raw-topic' }, body: '{}' })
   await send('')
   expect(http).toHaveBeenCalledTimes(3)
