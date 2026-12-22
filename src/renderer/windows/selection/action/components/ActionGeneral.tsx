@@ -1,8 +1,9 @@
 import { ChevronDown } from 'lucide-react'
 import type { FC } from 'react'
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@cherrystudio/ui'
 import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import { toMessageListItem } from '@renderer/components/chat/messages/utils/messageListItem'
@@ -40,8 +41,10 @@ interface Props {
 }
 
 const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
-  const { t } = useTranslation()
-  const [language] = usePreference('app.language')
+  const { t, i18n } = useTranslation()
+  const [preferredLanguage] = usePreference('app.language')
+  const language = preferredLanguage ?? i18n.resolvedLanguage ?? i18n.language
+  const [saveConversations] = usePreference('feature.selection.save_conversations')
   const [showOriginal, setShowOriginal] = useState(false)
 
   const [quickAssistantId] = usePreference('feature.quick_assistant.assistant_id')
@@ -56,12 +59,20 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
   const waitingForConfiguredAssistant =
     (Boolean(assistantId) && isChosenLoading) || (shouldUseFallback && isFallbackLoading)
 
-  // Temporary in-memory topic — never touches SQLite, released on unmount.
-  const { topicId: temporaryTopicId, ready } = useTemporaryTopic({
+  // Lease in memory first; successful responses can be promoted to history.
+  const {
+    topicId: temporaryTopicId,
+    ready,
+    persist: persistTemporaryTopic
+  } = useTemporaryTopic({
     enabled: !waitingForConfiguredAssistant,
     assistantId: chosenAssistantId
   })
 
+  const systemPrompt =
+    !action.isBuiltIn && action.runner === SELECTION_ACTION_RUNNER.DEFAULT
+      ? action.systemPrompt?.replaceAll('{{language}}', () => language)
+      : undefined
   const promptContent = useMemo(() => {
     if (action.isBuiltIn) {
       switch (action.id) {
@@ -81,6 +92,10 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
   const [isPreparing, setIsPreparing] = useState(false)
   const [completionError, setCompletionError] = useState<string | null>(null)
   const [requestStartedAt, setRequestStartedAt] = useState('')
+  const [isPersisting, setIsPersisting] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const persistingTopicIdRef = useRef<string | null>(null)
+  const persistedTopicIdRef = useRef<string | null>(null)
 
   const {
     sendMessage,
@@ -92,7 +107,7 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
   })
 
   // Temporary topics use the message identities assigned by Main.
-  const { activeExecutions, isPending } = useTopicStreamStatus(temporaryTopicId ?? '')
+  const { status: streamStatus, activeExecutions, isPending } = useTopicStreamStatus(temporaryTopicId ?? '')
 
   useEffect(() => {
     if (isPending) {
@@ -133,6 +148,32 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
   const isStreaming = isPending
   const error = completionError
 
+  const persistConversation = useCallback(async () => {
+    const topicId = temporaryTopicId
+    if (!topicId || persistingTopicIdRef.current === topicId || persistedTopicIdRef.current === topicId) return
+
+    persistingTopicIdRef.current = topicId
+    setIsPersisting(true)
+    try {
+      await persistTemporaryTopic(action.selectedText)
+      persistedTopicIdRef.current = topicId
+      setSaveFailed(false)
+    } catch (persistError) {
+      setSaveFailed(true)
+      logger.error('Failed to save selection assistant conversation', persistError as Error)
+    } finally {
+      if (persistingTopicIdRef.current === topicId) {
+        persistingTopicIdRef.current = null
+        setIsPersisting(false)
+      }
+    }
+  }, [action.selectedText, persistTemporaryTopic, temporaryTopicId])
+
+  useEffect(() => {
+    if (!saveConversations || !chosenAssistantId || streamStatus !== 'done') return
+    void persistConversation()
+  }, [chosenAssistantId, persistConversation, saveConversations, streamStatus])
+
   const fetchResult = useCallback(() => {
     if (!ready || !temporaryTopicId || waitingForConfiguredAssistant) return
     logger.debug('Before process message', { assistantId: chosenAssistantId })
@@ -140,8 +181,16 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
     setRequestStartedAt(new Date().toISOString())
     setIsPreparing(true)
     // topicId is captured by the command hook; Main resolves assistant/model from topic.assistantId.
-    void sendMessage({ text: promptContent }, { body: { oneShot: true } })
-  }, [chosenAssistantId, promptContent, ready, sendMessage, temporaryTopicId, waitingForConfiguredAssistant])
+    void sendMessage({ text: promptContent }, { body: { oneShot: true, systemPrompt } })
+  }, [
+    chosenAssistantId,
+    promptContent,
+    systemPrompt,
+    ready,
+    sendMessage,
+    temporaryTopicId,
+    waitingForConfiguredAssistant
+  ])
 
   useEffect(() => {
     // Kick the result-renderer chunk off immediately — rendering waits for the
@@ -155,9 +204,7 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
     fetchResult()
   }, [fetchResult])
 
-  const handlePause = () => {
-    void stopChat()
-  }
+  const handlePause = () => stopChat()
 
   const handleRegenerate = () => {
     fetchResult()
@@ -214,6 +261,14 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
         {error && (
           <div className="mt-3 mb-3 rounded border border-error-border bg-error-subtle px-3 py-2 text-[13px] break-all text-error-subtle-foreground">
             {error}
+          </div>
+        )}
+        {saveFailed && (
+          <div className="mt-3 flex w-full items-center gap-2 rounded border border-error-border bg-error-subtle px-3 py-2 text-[13px] text-error-subtle-foreground">
+            <span className="min-w-0 flex-1">{t('selection.action.window.save_conversation_failed')}</span>
+            <Button size="sm" variant="outline" disabled={isPersisting || isStreaming} onClick={persistConversation}>
+              {t('common.retry')}
+            </Button>
           </div>
         )}
       </div>

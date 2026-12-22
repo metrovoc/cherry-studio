@@ -82,6 +82,8 @@ export default function OnboardingPage({
 }: OnboardingPageProps) {
   const { t } = useTranslation()
   const appEdition = useAppEdition()
+  const [autoPin, setAutoPin] = usePreference('feature.selection.auto_pin')
+  const [saveConversations, setSaveConversations] = usePreference('feature.selection.save_conversations')
   const [language, setLanguage] = usePreference('app.language')
   const [{ policyVersion }, updateOnboardingPreferences] = useMultiplePreferences(
     ONBOARDING_PREFERENCE_KEYS,
@@ -552,6 +554,23 @@ export default function OnboardingPage({
                         compact
                         className="mt-4 min-h-0 w-full flex-none overflow-visible"
                       />
+                      <fieldset className="mt-5 flex flex-col gap-2 text-sm">
+                        <legend className="mb-2 font-medium">{t('selection.name')}</legend>
+                        <label className="flex items-center gap-2">
+                          <Checkbox checked={autoPin} onCheckedChange={(value) => void setAutoPin(value === true)} />
+                          {t('selection.settings.window.auto_pin.title')}
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <Checkbox
+                            checked={saveConversations}
+                            onCheckedChange={(value) => void setSaveConversations(value === true)}
+                          />
+                          {t('selection.settings.window.save_conversations.title')}
+                        </label>
+                        <p className="text-xs text-muted-foreground">
+                          {t('selection.settings.window.save_conversations.description')}
+                        </p>
+                      </fieldset>
                       <div className="mt-5 flex flex-col items-center gap-3">
                         <Button
                           type="button"

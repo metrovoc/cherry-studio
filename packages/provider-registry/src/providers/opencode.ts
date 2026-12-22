@@ -47,6 +47,7 @@ const chatEffortModels: Array<{
   pricing?: ProviderModelOverride['pricing']
 }> = [
   { modelId: 'deepseek-flash', values: ['high', 'max'] },
+  { modelId: 'deepseek-v4-1-flash', values: ['low', 'high', 'max'] },
   { modelId: 'deepseek-v4-flash', values: ['high', 'max'] },
   { modelId: 'deepseek-v4-flash-vision-exp', values: ['high', 'max'] },
   // models.dev leaves this SKU unclassified (no provider.npm); it prints a
@@ -105,6 +106,7 @@ const endpointOverrides: ProviderModelTemplate[] = [
   })),
   { modelId: 'longcat-2-0', endpointTypes: ['openai-chat-completions'] },
   { modelId: 'step-5', endpointTypes: ['openai-chat-completions'] },
+  { modelId: 'longcat-2-5-preview', endpointTypes: ['openai-chat-completions'] },
   // models.dev routes Zen Go's Grok 4.5 through `@ai-sdk/openai` (Responses); the Go endpoint table
   // still prints chat/completions, so Chat stays selectable behind the Responses default (#17860).
   {
@@ -127,6 +129,13 @@ const endpointOverrides: ProviderModelTemplate[] = [
     endpointTypes: ['openai-responses'],
     reasoningContracts: {
       'openai-responses': { support: effortSupport(['low', 'medium', 'high', 'xhigh']) }
+    }
+  },
+  {
+    modelId: 'gpt-6-luna',
+    endpointTypes: ['openai-responses'],
+    reasoningContracts: {
+      'openai-responses': { support: effortSupport(['none', 'low', 'medium', 'high', 'xhigh', 'max']) }
     }
   },
   {

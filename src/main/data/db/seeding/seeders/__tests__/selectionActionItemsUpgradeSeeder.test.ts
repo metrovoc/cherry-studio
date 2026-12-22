@@ -34,11 +34,72 @@ describe('SelectionActionItemsUpgradeSeeder', () => {
     dbh.db.insert(preferenceTable).values({ scope: 'default', key: ACTION_ITEMS_KEY, value }).run()
   }
 
-  it('lists Ask Agent enabled on a new installation', () => {
+  it('seeds an editable Phrase followed by Explain and Translate without losing other actions', () => {
     new SeedRunner(dbh.db).runAll(ACTION_ITEM_SEEDERS)
+    const items = readActionItems()!
+    expect(items.filter((item) => item.enabled).map((item) => item.id)).toEqual(['phrase', 'explain', 'translate'])
+    expect(items[0]).toMatchObject({
+      isBuiltIn: false,
+      icon: 'lightbulb',
+      runner: 'default',
+      prompt: 'Selected text: {{text}}',
+      systemPrompt: expect.stringContaining('Respond in {{language}}')
+    })
+    expect(items[0].assistantId).toBeUndefined()
+    expect(items.map((item) => item.id).sort()).toEqual([
+      'ask-agent',
+      'copy',
+      'explain',
+      'phrase',
+      'quote',
+      'refine',
+      'search',
+      'summary',
+      'translate'
+    ])
+    const prefs = Object.fromEntries(
+      dbh.db
+        .select()
+        .from(preferenceTable)
+        .all()
+        .map((row) => [row.key, row.value])
+    )
+    expect(prefs).toMatchObject({
+      'feature.selection.compact': true,
+      'feature.selection.show_toolbar_logo': false,
+      'feature.selection.remember_win_size': true
+    })
+  })
 
-    const askAgent = readActionItems()?.filter((item) => item.id === 'ask-agent')
-    expect(askAgent).toEqual([expect.objectContaining({ enabled: true, isBuiltIn: true, icon: 'bot' })])
+  it('preserves personal Phrase and Explain bindings, order and appearance across upgrades', () => {
+    const existing = ['Explain', 'Phrase'].map((name) => ({
+      id: 'user-' + name,
+      name,
+      enabled: true,
+      isBuiltIn: false,
+      runner: 'assistant',
+      assistantId: 'custom-' + name,
+      prompt: name + ' {{text}}'
+    }))
+    writeActionItems([...existing, ASK_AGENT_DISABLED])
+    const prefs = {
+      'feature.selection.compact': false,
+      'feature.selection.show_toolbar_logo': true,
+      'feature.selection.remember_win_size': false
+    }
+    for (const [key, value] of Object.entries(prefs))
+      dbh.db.insert(preferenceTable).values({ scope: 'default', key, value }).run()
+    new SeedRunner(dbh.db).runAll(ACTION_ITEM_SEEDERS)
+    expect(readActionItems()).toEqual([...existing, ASK_AGENT_DISABLED])
+    expect(
+      Object.fromEntries(
+        dbh.db
+          .select()
+          .from(preferenceTable)
+          .all()
+          .map((row) => [row.key, row.value])
+      )
+    ).toMatchObject(prefs)
   })
 
   it('appends Ask Agent disabled once and keeps existing items in order', () => {

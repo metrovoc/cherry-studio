@@ -75,6 +75,10 @@ pnpm test:e2e --headed
 # Run a specific test file
 pnpm playwright test tests/e2e/smoke/composerFocus.test.ts
 
+# Test Quick Assistant viewport geometry in Chromium (no application build needed)
+pnpm exec playwright install chromium
+pnpm test:quick-assistant-scroll
+
 # Run tests matching a name
 pnpm playwright test -g "focus"
 
@@ -119,6 +123,14 @@ The smoke suite uses the following Electron E2E infrastructure:
 - Use `playwright.regression.config.ts`, not the smoke suite's `playwright.config.ts`.
 
 New E2E tests should verify complete user outcomes across processes using stable semantic locators and observable conditions.
+
+The Quick Assistant scroll regression is a browser component test within this runner. It serves
+the production `ChatWindow`, message viewport, scrolling controller, and styles through Vite.
+Only message content and unrelated configuration inputs are substituted. The tests preserve the
+reading paragraph through completion, conversation navigation, and user scrolling during saved-history
+loading. A continuous browser gesture also checks that content collapsing to the bottom cannot resume
+following and pull the reader down when content grows. CI runs this suite on renderer shard 1 for pull
+requests and development-branch pushes, including `downstream`, with retries disabled.
 
 ---
 

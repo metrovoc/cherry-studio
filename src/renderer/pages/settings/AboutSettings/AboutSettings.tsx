@@ -205,7 +205,7 @@ const AboutSettings: FC = () => {
                 variant="ghost"
                 size="icon"
                 aria-label={t('settings.about.repository')}
-                onClick={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio')}
+                onClick={() => onOpenWebsite('https://github.com/metrovoc/cherry-studio')}
                 className="size-auto rounded-full p-0">
                 <LogoAvatar logo={AppLogo} size={APP_LOGO_SIZE} shape="circle" alt="" />
               </Button>
@@ -233,7 +233,7 @@ const AboutSettings: FC = () => {
                     variant="ghost"
                     size="sm"
                     aria-label={`${t('settings.about.releases.title')} · v${version}`}
-                    onClick={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio/releases')}
+                    onClick={() => onOpenWebsite('https://github.com/metrovoc/cherry-studio/releases')}
                     className="min-h-8 px-1">
                     <Badge className="rounded-md bg-muted px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                       v{version}
@@ -241,6 +241,7 @@ const AboutSettings: FC = () => {
                   </Button>
                 )}
               </div>
+              <p className="text-xs text-muted-foreground">{t('settings.about.unofficialBuild')}</p>
               <p className="text-sm text-muted-foreground">{t('settings.about.description')}</p>
             </div>
           </div>
@@ -360,7 +361,7 @@ const AboutSettings: FC = () => {
         <AboutLinkRow
           icon={Github}
           title={t('settings.about.repository.title')}
-          onAction={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio')}
+          onAction={() => onOpenWebsite('https://github.com/metrovoc/cherry-studio')}
         />
         <AboutLinkRow icon={Building2} title={t('settings.about.enterprise.title')} onAction={showEnterprise} />
         <AboutLinkRow icon={Scale} title={t('settings.about.editions.title')} onAction={showEditionsComparison} />

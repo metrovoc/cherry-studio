@@ -10,6 +10,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import type { LanguageModelV3CallOptions } from '@ai-sdk/provider'
 import type { ProviderOptions } from '@ai-sdk/provider-utils'
 import { mockBuiltinPlugins } from '@test-helpers/builtinPlugins'
+import { setupTestDatabase } from '@test-helpers/db'
 import { generateText, InvalidToolInputError, type ModelMessage, type Tool, type ToolSet } from 'ai'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
@@ -20,6 +21,8 @@ import {
   resolveLanguageModel,
   streamText
 } from '@cherrystudio/ai-core'
+import { assistantTable } from '@data/db/schemas/assistant'
+import { topicTable } from '@data/db/schemas/topic'
 import { providerRegistryService } from '@data/services/ProviderRegistryService'
 import { materializeNativeFilePart } from '@main/ai/messages/fileProcessor'
 import { modelService } from '@main/data/services/ModelService'
@@ -72,24 +75,25 @@ vi.mock('../../../../provider/config', () => ({
   resolveProviderAiSdkConfig: resolveProviderAiSdkConfigMock
 }))
 
-vi.mock('@application', () => ({
-  application: {
-    getPath: (_namespace: string, filename: string) =>
-      path.join(process.cwd(), 'packages/provider-registry/data', filename),
-    get: (name: string) => {
-      if (name === 'KnowledgeService') return { hasAnyBase: () => true }
-      if (name === 'PreferenceService') return { get: preferenceGetMock }
-      // No connected MCP server in these tests, so nothing declares the resources capability.
-      if (name === 'McpRuntimeService')
-        return { getConnectedServerCapabilities: () => undefined, getConnectedServerInstructions: getMcpInstructions }
-      if (name === 'McpCatalogService') return { listTools: listMcpTools }
-      if (name === 'OAuthRuntimeService') return { authenticatedFetch: oauthAuthenticatedFetchMock }
-      // A recent check keeps the Codex version lookup off the network.
-      if (name === 'CacheService') return { getPersist: () => ({ version: null, checkedAt: Date.now() }) }
-      throw new Error(`unexpected service: ${name}`)
-    }
+vi.mock('@application', async () => {
+  const { mockApplicationFactory } = await import('@test-mocks/main/application')
+  const overrides = {
+    OAuthRuntimeService: { authenticatedFetch: oauthAuthenticatedFetchMock },
+    CacheService: { getPersist: () => ({ version: null, checkedAt: Date.now() }) },
+    KnowledgeService: { hasAnyBase: () => true },
+    PreferenceService: { get: preferenceGetMock },
+    McpRuntimeService: {
+      getConnectedServerCapabilities: () => undefined,
+      getConnectedServerInstructions: getMcpInstructions
+    },
+    McpCatalogService: { listTools: listMcpTools }
   }
-}))
+  const mock = mockApplicationFactory(overrides)
+  mock.application.getPath.mockImplementation((_namespace, filename) =>
+    path.join(process.cwd(), 'packages/provider-registry/data', filename ?? '')
+  )
+  return mock
+})
 
 // No MCP servers configured in these tests — keeps the MCP tool/resource resolution off the DB.
 vi.mock('@main/data/services/McpServerService', () => ({
@@ -4128,15 +4132,15 @@ describe('buildAgentParams — Responses instructions delivery', () => {
   it.each([
     [
       'gpt-6.2-sol',
-      '{"model":"gpt-6.2-sol","input":[{"role":"user","content":[{"type":"input_text","text":"Hi"}]}],"store":false,"instructions":"STABLE","include":["reasoning.encrypted_content"],"reasoning":{"summary":"auto"}}'
+      '{"model":"gpt-6.2-sol","input":[{"role":"user","content":[{"type":"input_text","text":"Hi"}]}],"store":false,"instructions":"STABLE","include":["reasoning.encrypted_content"],"reasoning":{"summary":"auto"},"stream":true}'
     ],
     [
       'gpt-6.2-astra',
-      '{"model":"gpt-6.2-astra","input":[{"role":"user","content":[{"type":"input_text","text":"Hi"}]}],"store":false,"instructions":"STABLE","include":["reasoning.encrypted_content"],"reasoning":{"summary":"auto"}}'
+      '{"model":"gpt-6.2-astra","input":[{"role":"user","content":[{"type":"input_text","text":"Hi"}]}],"store":false,"instructions":"STABLE","include":["reasoning.encrypted_content"],"reasoning":{"summary":"auto"},"stream":true}'
     ],
     [
       'gpt-6-astra',
-      '{"model":"gpt-6-astra","input":[{"role":"user","content":[{"type":"input_text","text":"Hi"}]}],"store":false,"instructions":"STABLE","include":["reasoning.encrypted_content"],"reasoning":{"summary":"auto"}}'
+      '{"model":"gpt-6-astra","input":[{"role":"user","content":[{"type":"input_text","text":"Hi"}]}],"store":false,"instructions":"STABLE","include":["reasoning.encrypted_content"],"reasoning":{"summary":"auto"},"stream":true}'
     ]
   ])('keeps the signed-in OpenAI Codex %s Responses body byte-for-byte', async (apiModelId, baselineRawBody) => {
     const { resolveProviderAiSdkConfig: actualResolveProviderAiSdkConfig } =
@@ -4166,12 +4170,15 @@ describe('buildAgentParams — Responses instructions delivery', () => {
       capturedUrl = String(builtRequest.input)
       capturedRawBody = String(builtRequest.init?.body)
       capturedHeaders = new Headers(builtRequest.init?.headers)
-      return Response.json({
+      const response = {
         id: 'response',
         created_at: 0,
         model: apiModelId,
         output: [],
         usage: { input_tokens: 100, output_tokens: 10 }
+      }
+      return new Response(`data: ${JSON.stringify({ type: 'response.completed', response })}\n\n`, {
+        headers: { 'content-type': 'text/event-stream' }
       })
     })
 
@@ -4719,7 +4726,23 @@ describe('assistant render_ui selection', () => {
 })
 
 describe('assistant automation tool selection', () => {
+  const dbh = setupTestDatabase()
+  const persistentAssistant = (overrides: Parameters<typeof makeAssistant>[0] = {}) =>
+    makeAssistant({ id: 'assistant-1', ...overrides })
+
   beforeEach(() => {
+    const assistant = persistentAssistant()
+    dbh.db
+      .insert(assistantTable)
+      .values({
+        id: assistant.id,
+        name: 'Assistant',
+        emoji: '',
+        settings: assistant.settings,
+        orderKey: 'a0'
+      })
+      .run()
+    dbh.db.insert(topicTable).values({ id: CONVERSATION.topicId, assistantId: assistant.id, orderKey: 'a0' }).run()
     for (const entry of createAutomationReplToolEntries()) registry.register(entry)
     preferenceGetMock.mockImplementation((key) => (key === 'app.browser.agent_control.enabled' ? true : undefined))
   })
@@ -4727,7 +4750,7 @@ describe('assistant automation tool selection', () => {
     for (const entry of createAutomationReplToolEntries()) registry.deregister(entry.name)
   })
   it('offers automation tools only to browser-enabled persistent conversations', async () => {
-    const assistant = makeAssistant()
+    const assistant = persistentAssistant()
     const enabled = await resolveTools({ conversation: CONVERSATION }, assistant, makeModel(), false, [])
     expect([...Object.keys(enabled.tools ?? {}), ...enabled.deferredEntries.map((entry) => entry.name)]).toContain(
       'automation_repl'
@@ -4800,7 +4823,7 @@ describe('assistant automation tool selection', () => {
       setAccess(globalBrowser, globalComputer)
       const { tools, deferredEntries } = await resolveTools(
         { conversation: CONVERSATION },
-        makeAssistant({ settings: { enableBrowser } }),
+        persistentAssistant({ settings: { enableBrowser } }),
         makeModel(),
         false,
         []
@@ -4834,18 +4857,13 @@ describe('assistant automation tool selection', () => {
     setAccess(true, true)
     const { tools, deferredEntries } = await resolveTools(
       { conversation, ...(caller ? { contextOwner: 'caller' as const } : {}) },
-      hasAssistant ? makeAssistant({ settings: { enableBrowser: browser } }) : undefined,
+      hasAssistant ? persistentAssistant({ settings: { enableBrowser: browser } }) : undefined,
       makeModel(),
       false,
       []
     )
-    if (caller && browser) {
-      expectDescription(tools?.automation_repl.description, true, false)
-      expect(tools?.automation_repl_reset).toBeDefined()
-    } else {
-      expect(tools?.automation_repl).toBeUndefined()
-      expect(tools?.automation_repl_reset).toBeUndefined()
-    }
+    expect(tools?.automation_repl).toBeUndefined()
+    expect(tools?.automation_repl_reset).toBeUndefined()
     expect(deferredEntries.map((entry) => entry.name)).not.toContain('automation_repl')
     expect(deferredEntries.map((entry) => entry.name)).not.toContain('automation_repl_reset')
   })
@@ -4861,7 +4879,7 @@ describe('assistant automation tool selection', () => {
       tool: { inputSchema: z.object({}) }
     })
     try {
-      const resolve = () => resolveTools({ conversation: CONVERSATION }, makeAssistant(), makeModel(), false, [])
+      const resolve = () => resolveTools({ conversation: CONVERSATION }, persistentAssistant(), makeModel(), false, [])
       const { tools } = await resolve()
       const options = { toolCallId: 'meta-test', messages: [] }
       const stub = await tools!.tool_inspect.execute!({ name: 'automation_repl' }, options)
@@ -4896,7 +4914,13 @@ describe('assistant automation tool selection', () => {
       [false, true]
     ]) {
       setAccess(browser, computer)
-      const { tools } = await resolveTools({ conversation: CONVERSATION }, makeAssistant(), makeModel(), false, [])
+      const { tools } = await resolveTools(
+        { conversation: CONVERSATION },
+        persistentAssistant(),
+        makeModel(),
+        false,
+        []
+      )
       expectDescription(tools?.automation_repl.description, browser, computer)
       requests.push(tools!)
     }
@@ -4933,7 +4957,7 @@ describe('assistant automation tool selection', () => {
     })
     const params = await buildAgentParams({
       request: { conversation: CONVERSATION },
-      assistant: makeAssistant({ settings: { enableBrowser: false } }),
+      assistant: persistentAssistant({ settings: { enableBrowser: false } }),
       signal: undefined,
       provider: makeProvider(),
       model: makeModel({ capabilities: [MODEL_CAPABILITY.FUNCTION_CALL], apiModelId: 'model' })

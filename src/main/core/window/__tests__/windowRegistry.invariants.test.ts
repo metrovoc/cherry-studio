@@ -35,6 +35,36 @@ describe('WINDOW_TYPE_REGISTRY behavior invariants', () => {
       skipTransformProcessType: true
     })
   })
+
+  it.each([WindowType.QuickAssistant, WindowType.SelectionAction])(
+    'keeps %s transient and nonactivating on the foreground Space',
+    (type) => {
+      expect(WINDOW_TYPE_REGISTRY[type]?.quirks?.macAttachAuxiliaryPanels).toBe(true)
+      expect(WINDOW_TYPE_REGISTRY[type]?.windowOptions.platformOverrides?.mac).toMatchObject({
+        type: 'panel',
+        hiddenInMissionControl: true
+      })
+    }
+  )
+
+  it('keeps the selection toolbar from taking keyboard focus', () => {
+    expect(WINDOW_TYPE_REGISTRY[WindowType.SelectionToolbar]?.windowOptions.platformOverrides?.mac).toMatchObject({
+      type: 'panel',
+      focusable: false
+    })
+  })
+
+  it('keeps selection results auxiliary when their source window is fullscreen', () => {
+    expect(WINDOW_TYPE_REGISTRY[WindowType.SelectionAction]?.windowOptions.platformOverrides?.mac).toMatchObject({
+      type: 'panel',
+      fullscreenable: false,
+      hiddenInMissionControl: true
+    })
+    expect(WINDOW_TYPE_REGISTRY[WindowType.SelectionAction]?.behavior?.visibleOnAllWorkspaces).toMatchObject({
+      enabled: true,
+      visibleOnFullScreen: true
+    })
+  })
 })
 
 describe('WINDOW_TYPE_REGISTRY preload invariants', () => {

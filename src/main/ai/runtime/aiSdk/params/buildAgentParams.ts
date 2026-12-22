@@ -31,6 +31,7 @@ import { getProviderById, getProviderForCapability, isPermanentWebSearchConfigEr
 import { mergeHeaders } from '@main/utils/http'
 import { FS_READ_TOOL_NAME } from '@shared/ai/builtinTools'
 import type { CompactionSink } from '@shared/ai/compaction'
+import { isDataApiNotFoundError } from '@shared/data/api/errors'
 import type { WebSearchCapability } from '@shared/data/preference/preferenceTypes'
 import { isCodexProviderId } from '@shared/data/presets/codex'
 import {
@@ -571,17 +572,38 @@ async function resolveRequestToolSignals(
   if (!mcpIdList && request.assistantId) {
     mcpIdList = await resolveAssistantMcpToolIds(request.assistantId)
   }
+  const browserEnabled = Boolean(
+    assistant &&
+    assistant.settings.enableBrowser !== false &&
+    application.get('PreferenceService').get('app.browser.agent_control.enabled')
+  )
+  const computerUseEnabled = Boolean(
+    assistant && application.get('PreferenceService').get('app.computer_use.agent_control.enabled')
+  )
+  let ownsPersistentTopic = false
+  if (
+    request.contextOwner !== 'caller' &&
+    request.conversation.topicId &&
+    assistant &&
+    (browserEnabled || computerUseEnabled)
+  ) {
+    try {
+      ownsPersistentTopic = topicService.getById(request.conversation.topicId).assistantId === assistant.id
+    } catch (error) {
+      if (!isDataApiNotFoundError(error)) throw error
+    }
+  }
   return {
     mcpToolIds: new Set(mcpIdList ?? []),
     mcpResourceServerIds: new Set(resolveMcpResourceServers(assistant).map((server) => server.id)),
     browserEnabled: Boolean(
-      request.conversation.topicId &&
+      ownsPersistentTopic &&
       assistant &&
       assistant.settings.enableBrowser !== false &&
       isAutomationSurfaceEnabled(browserPlugin)
     ),
     computerUseEnabled: Boolean(
-      request.conversation.topicId &&
+      ownsPersistentTopic &&
       assistant &&
       request.contextOwner !== 'caller' &&
       isAutomationSurfaceEnabled(computerUsePlugin)

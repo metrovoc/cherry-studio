@@ -38,6 +38,8 @@ const SelectionAssistantSettings: FC = () => {
 
   const [selectionEnabled, setSelectionEnabled] = usePreference('feature.selection.enabled')
   const [triggerMode, setTriggerMode] = usePreference('feature.selection.trigger_mode')
+  const [showToolbarLogo, setShowToolbarLogo] = usePreference('feature.selection.show_toolbar_logo')
+  const [saveConversations, setSaveConversations] = usePreference('feature.selection.save_conversations')
   const [isCompact, setIsCompact] = usePreference('feature.selection.compact')
   const [isAutoClose, setIsAutoClose] = usePreference('feature.selection.auto_close')
   const [isAutoPin, setIsAutoPin] = usePreference('feature.selection.auto_pin')
@@ -146,6 +148,7 @@ const SelectionAssistantSettings: FC = () => {
               <DemoContainer>
                 <SelectionToolbarView
                   actionItems={actions.filter((item) => item.enabled)}
+                  showLogo={showToolbarLogo}
                   isCompact={isCompact}
                   handleAction={() => {}}
                   copyIconStatus="normal"
@@ -275,6 +278,21 @@ const SelectionAssistantSettings: FC = () => {
               />
             </SettingRow>
             <SettingDivider className={settingsFlatDividerClassName} />
+            <SettingRow>
+              <SettingLabel>
+                <SettingRowTitle className={disabledLabelClassName}>
+                  {t('selection.settings.toolbar.show_logo.title')}
+                  <HelpTooltip content={t('selection.settings.toolbar.show_logo.description')} />
+                </SettingRowTitle>
+              </SettingLabel>
+              <Switch
+                aria-label={t('selection.settings.toolbar.show_logo.title')}
+                checked={showToolbarLogo}
+                disabled={settingsDisabled}
+                onCheckedChange={setShowToolbarLogo}
+              />
+            </SettingRow>
+            <SettingDivider className={settingsFlatDividerClassName} />
           </SettingGroup>
           <SettingGroup theme={theme} variant="plain" className={settingsFlatGroupClassName}>
             <SettingTitle role="heading" aria-level={2}>
@@ -338,6 +356,21 @@ const SelectionAssistantSettings: FC = () => {
                 checked={isAutoPin}
                 disabled={settingsDisabled}
                 onCheckedChange={setIsAutoPin}
+              />
+            </SettingRow>
+            <SettingDivider className={settingsFlatDividerClassName} />
+            <SettingRow>
+              <SettingLabel>
+                <SettingRowTitle className={disabledLabelClassName}>
+                  {t('selection.settings.window.save_conversations.title')}
+                  <HelpTooltip content={t('selection.settings.window.save_conversations.description')} />
+                </SettingRowTitle>
+              </SettingLabel>
+              <Switch
+                aria-label={t('selection.settings.window.save_conversations.title')}
+                checked={saveConversations}
+                disabled={settingsDisabled}
+                onCheckedChange={setSaveConversations}
               />
             </SettingRow>
             <SettingDivider className={settingsFlatDividerClassName} />

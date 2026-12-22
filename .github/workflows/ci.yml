@@ -9,7 +9,7 @@ on:
   schedule:
     - cron: "17 18 * * *" # 02:17 Beijing time
   push:
-    branches: [main, "release/v*"]
+    branches: [main, downstream, "release/v*"]
   pull_request:
     types: [ready_for_review, synchronize, opened, reopened]
 
@@ -49,11 +49,12 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            node scripts/validation/run.mjs --committed --base HEAD^1 --no-tests --github-output
-          elif [[ "$EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/main" ]]; then
-            if [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] &&
-               git fetch --no-tags --depth=1 origin "$BEFORE_SHA"; then
-              node scripts/validation/run.mjs --committed --base "$BEFORE_SHA" --no-tests --github-output
+            node scripts/validation/run.mjs --committed --base HEAD^1 --github-output
+          elif [[ "$EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/downstream" ]]; then
+            node scripts/validation/run.mjs --all --github-output
+          elif [[ "$EVENT_NAME" == "push" && -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            if git fetch --no-tags --depth=1 origin "$BEFORE_SHA"; then
+              node scripts/validation/run.mjs --committed --base "$BEFORE_SHA" --github-output
             else
               node scripts/validation/run.mjs --all --no-tests --github-output
             fi
@@ -354,6 +355,12 @@ jobs:
       - name: "Dependency cache: ${{ steps.dependencies.outputs.cache-state }}"
         run: ":"
       - run: pnpm check --group renderer --shard=${{ matrix.shard }}/3
+      - name: Install Chromium
+        if: matrix.shard == 1
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Quick Assistant scroll regression
+        if: matrix.shard == 1
+        run: pnpm test:quick-assistant-scroll
 
   platform-test:
     name: platform-test (${{ matrix.os }})

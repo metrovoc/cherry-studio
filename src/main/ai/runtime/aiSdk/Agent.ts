@@ -255,7 +255,10 @@ export class Agent<T extends AppProviderKey = AppProviderKey> {
       if (hooks.onError) {
         try {
           await hooks.onError({
-            error: terminalError instanceof Error ? terminalError : new Error(String(terminalError))
+            error:
+              terminalError instanceof Error
+                ? terminalError
+                : new Error(serializeError(terminalError).message ?? 'Unknown AI error', { cause: terminalError })
           })
         } catch (hookErr) {
           logAiFailure(logger, 'hooks.onError threw; rethrowing original', hookErr, 'agent.ai_sdk.hook', {
@@ -318,7 +321,7 @@ export class Agent<T extends AppProviderKey = AppProviderKey> {
       if (!hooks.onError) return undefined
       try {
         return await hooks.onError({
-          error: err instanceof Error ? err : new Error(serializeError(err).message ?? 'Unknown AI error')
+          error: err instanceof Error ? err : new Error(serializeError(err).message ?? '', { cause: err })
         })
       } catch (hookErr) {
         logAiFailure(logger, 'hooks.onError threw; aborting run', hookErr, 'agent.ai_sdk.hook', {
@@ -403,7 +406,7 @@ export class Agent<T extends AppProviderKey = AppProviderKey> {
             : undefined,
         onError: (error) => {
           capturedUiErrors.push({ error })
-          return error instanceof Error ? error.message : String(error)
+          return serializeError(error).message ?? ''
         },
         generateMessageId: () => {
           if (!hasUsedProvidedMessageId && params.messageId) {

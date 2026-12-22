@@ -7,7 +7,6 @@ import { ipcApi } from '@renderer/ipc'
 import type { VoiceTargetRegistration } from '@renderer/services/voice'
 import { AutoReadService } from '@renderer/services/voice/AutoReadService'
 import type { ExecutionFinishEvent, ExecutionContentUpdate } from '@renderer/types/message'
-import HomeWindow from '@renderer/windows/quickAssistant/home/HomeWindow'
 import type { ActiveExecution } from '@shared/ai/transport'
 import type { CherryMessagePart, CherryUIMessage } from '@shared/data/types/message'
 import { readCherryMeta } from '@shared/data/types/uiParts'
@@ -349,17 +348,6 @@ describe('QuickAssistantView', () => {
     expect(pin).toHaveAttribute('aria-pressed', 'true')
     expect(ipcApi.request).not.toHaveBeenCalledWith('quick_assistant.set_pin', expect.anything())
     expect(ipcApi.request).not.toHaveBeenCalledWith('quick_assistant.hide')
-  })
-
-  it('pins and hides the real quick-assistant window from its controls', () => {
-    vi.mocked(ipcApi.request).mockClear()
-    render(<HomeWindow />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pin' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Escape' }))
-
-    expect(ipcApi.request).toHaveBeenCalledWith('quick_assistant.set_pin', { isPinned: true })
-    expect(ipcApi.request).toHaveBeenCalledWith('quick_assistant.hide')
   })
 
   it('uses an opaque floating surface for the Windows dark-mode first render', () => {

@@ -1,6 +1,7 @@
 import type { FC } from 'react'
+import { useTranslation } from 'react-i18next'
 
-import { ReorderableList } from '@cherrystudio/ui'
+import { Button, ReorderableList } from '@cherrystudio/ui'
 import { usePreference } from '@data/hooks/usePreference'
 import SelectionToolbarView from '@renderer/components/selection/SelectionToolbarView'
 import { SettingDivider, SettingGroup } from '@renderer/components/SettingsPrimitives'
@@ -40,6 +41,7 @@ const getActionRowId = (row: ActionRow) => (row === ACTIONS_DIVIDER ? ACTIONS_DI
 const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setActionItems, disabled }) => {
   const {
     enabledItems,
+    addPhrase,
     customItemsCount,
     isUserModalOpen,
     isSearchModalOpen,
@@ -64,6 +66,8 @@ const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setA
   } = useActionItems(actionItems, setActionItems)
 
   const { theme } = useTheme()
+  const { t } = useTranslation()
+  const [showToolbarLogo] = usePreference('feature.selection.show_toolbar_logo')
   const [isCompact] = usePreference('feature.selection.compact')
   const userModal = useExitPresence(isUserModalOpen ? true : null)
 
@@ -82,10 +86,16 @@ const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setA
         />
         <SettingDivider className={settingsFlatDividerClassName} />
         <SelectionActionModelSettings />
+        {addPhrase && (
+          <Button variant="outline" size="sm" onClick={addPhrase}>
+            {t('selection.settings.actions.add_phrase')}
+          </Button>
+        )}
         {!disabled && (
           <div className="flex min-h-16 items-center justify-center py-2">
             <SelectionToolbarView
               actionItems={actionItems.filter((item) => item.enabled)}
+              showLogo={showToolbarLogo}
               isCompact={isCompact}
               handleAction={() => {}}
               copyIconStatus="normal"

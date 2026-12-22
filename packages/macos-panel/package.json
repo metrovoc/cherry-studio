@@ -1,0 +1,17 @@
+{
+  "name": "@cherrystudio/macos-panel",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Native auxiliary panel ownership for macOS assistant windows",
+  "main": "panel.cjs",
+  "types": "panel.d.ts",
+  "scripts": {
+    "install": "node install.cjs",
+    "test": "node tests/run.cjs"
+  },
+  "dependencies": {
+    "node-gyp": "12.4.0",
+    "node-gyp-build": "4.8.4"
+  },
+  "gypfile": true
+}

@@ -94,3 +94,23 @@ describe('useActionItems handleReorderRows', () => {
     expect(setActionItems).not.toHaveBeenCalled()
   })
 })
+
+it('adds Phrase only on request without moving or changing existing actions', () => {
+  const existing = [
+    { ...action('custom', true), name: 'Explain', runner: 'assistant' as const, assistantId: 'existing' }
+  ]
+  const save = vi.fn<(items: SelectionActionItem[]) => void>()
+  const { result } = renderHook(() => useActionItems(existing, save))
+  expect(save.mock.calls).toHaveLength(0)
+  result.current.addPhrase?.()
+  expect(save.mock.calls[0][0]).toEqual([
+    ...existing,
+    expect.objectContaining({ id: 'phrase', runner: 'default', enabled: true })
+  ])
+})
+
+it('does not duplicate a personal Phrase action with a different id', () => {
+  const personal = { ...action('custom', true), name: 'Phrase', runner: 'assistant' as const, assistantId: 'existing' }
+  const { result } = renderHook(() => useActionItems([personal], vi.fn()))
+  expect(result.current.addPhrase).toBeUndefined()
+})

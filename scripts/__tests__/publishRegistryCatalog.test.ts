@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -6,7 +5,6 @@ import { pathToFileURL } from 'node:url'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { stampAndSerialize } from '../../packages/provider-registry/scripts/catalogSerialization.mjs'
 import { REGISTRY_MIN_APP_VERSION, REGISTRY_SCHEMA_VERSION } from '../../packages/provider-registry/src/registry-loader'
 import { publishRegistryCatalog } from '../publishRegistryCatalog'
 
@@ -20,13 +18,23 @@ afterEach(() => {
   }
 })
 
-function makeDirectories() {
+function makeDirectories(seedLegacy = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-publish-'))
   temporaryDirectories.push(root)
   const sourceDirectory = path.join(root, 'data')
   const destinationDirectory = path.join(root, 'pub')
   fs.mkdirSync(sourceDirectory)
   fs.mkdirSync(destinationDirectory)
+  if (seedLegacy) {
+    for (const version of [1, 2, 3]) {
+      const directory = path.join(destinationDirectory, `v${version}`)
+      fs.mkdirSync(directory)
+      fs.writeFileSync(
+        path.join(directory, 'manifest.json'),
+        JSON.stringify({ minAppVersion: publishOptions.minAppVersion })
+      )
+    }
+  }
   return { sourceDirectory, destinationDirectory }
 }
 
@@ -77,21 +85,37 @@ const publishOptions = {
 }
 
 describe('publishRegistryCatalog', () => {
-  it('keeps existing catalog streams available when the current schema advances', async () => {
-    const { destinationDirectory } = makeDirectories()
-    const sourceDirectory = path.resolve(COMPAT_DIRECTORY, '../data')
-    // Both lanes already exist in production; their floors must survive a newer current stream.
-    for (const [schemaVersion, minAppVersion] of [
-      [2, '2.0.13'],
-      [3, '2.1.4']
-    ] as const) {
-      const directory = path.join(destinationDirectory, `v${schemaVersion}`)
-      fs.mkdirSync(directory)
-      fs.writeFileSync(
-        path.join(directory, 'manifest.json'),
-        JSON.stringify({ minAppVersion, sourceAppVersion: '2.1.4', revision: 35, schemaVersion, files: {} })
-      )
+  it('preserves an older runtime snapshot when schema-valid new adapters require a newer app', async () => {
+    const { sourceDirectory, destinationDirectory } = makeDirectories()
+    writeCatalog(sourceDirectory, OVERRIDE_WITH_UNKNOWN_EFFORT)
+    const oldDirectory = path.join(destinationDirectory, 'v2')
+    fs.mkdirSync(oldDirectory)
+    const previous = {
+      'manifest.json': JSON.stringify({
+        minAppVersion: '2.1.2',
+        sourceAppVersion: '2.1.4',
+        revision: 35,
+        schemaVersion: 2,
+        files: {}
+      }),
+      'models.json': JSON.stringify({ version: 'old-models', models: [] }),
+      'providers.json': JSON.stringify({ version: 'old-providers', providers: [] }),
+      'provider-models.json': JSON.stringify({ version: 'old-overrides', overrides: [] })
     }
+    for (const [file, contents] of Object.entries(previous)) fs.writeFileSync(path.join(oldDirectory, file), contents)
+    const providers = {
+      version: 'new-providers',
+      providers: [
+        {
+          id: 'comfyui',
+          name: 'ComfyUI',
+          endpointConfigs: { 'openai-image-generation': { adapterFamily: 'comfyui', baseUrl: 'http://127.0.0.1:8188' } }
+        }
+      ]
+    }
+    fs.writeFileSync(path.join(sourceDirectory, 'providers.json'), JSON.stringify(providers))
+    const { validateCatalogFile } = await import(path.join(COMPAT_DIRECTORY, 'v2-validator.mjs'))
+    expect(() => validateCatalogFile('providers.json', providers)).not.toThrow()
 
     const published = await publishRegistryCatalog({
       ...publishOptions,
@@ -99,46 +123,16 @@ describe('publishRegistryCatalog', () => {
       destinationDirectory,
       currentVersion: REGISTRY_SCHEMA_VERSION,
       minAppVersion: REGISTRY_MIN_APP_VERSION,
-      sourceAppVersion: REGISTRY_MIN_APP_VERSION
+      sourceAppVersion: '2.1.5'
     })
 
-    expect(published).toEqual(expect.arrayContaining(['v2', 'v3']))
-    const v2Directory = path.join(destinationDirectory, 'v2')
-    const v2Manifest = JSON.parse(fs.readFileSync(path.join(v2Directory, 'manifest.json'), 'utf8'))
-    expect(v2Manifest).toMatchObject({
-      minAppVersion: '2.0.13',
-      sourceAppVersion: REGISTRY_MIN_APP_VERSION,
-      revision: 41,
-      schemaVersion: 2
-    })
-    const { validateCatalogDirectory } = await import(path.join(COMPAT_DIRECTORY, 'v2-validator.mjs'))
-    expect(() => validateCatalogDirectory(v2Directory)).not.toThrow()
-
-    const sourceModels = JSON.parse(fs.readFileSync(path.join(sourceDirectory, 'models.json'), 'utf8'))
-    const v2Models = JSON.parse(fs.readFileSync(path.join(v2Directory, 'models.json'), 'utf8'))
-    expect(v2Models.models).toContainEqual(
-      sourceModels.models.find((model: { id: string }) => model.id === 'claude-opus-5-5')
-    )
-    // A converted catalog has its own content identity, not necessarily the source version.
-    const { version: v2Version, ...v2Body } = v2Models
-    const contentHash = createHash('sha256').update(JSON.stringify(v2Body)).digest('hex').slice(0, 16)
-    expect(v2Version).toBe(contentHash)
-    expect(v2Manifest.files['models.json']).toBe(contentHash)
-
-    const v3Directory = path.join(destinationDirectory, 'v3')
-    const v3Manifest = JSON.parse(fs.readFileSync(path.join(v3Directory, 'manifest.json'), 'utf8'))
-    expect(v3Manifest).toMatchObject({ minAppVersion: '2.1.4', schemaVersion: 3 })
-    const v3Models = JSON.parse(fs.readFileSync(path.join(v3Directory, 'models.json'), 'utf8'))
-    expect(v3Models.models).toContainEqual(
-      expect.objectContaining({
-        id: 'claude-sonnet-5-5',
-        reasoning: expect.objectContaining({ wireDialect: 'adaptive-between-tools' })
-      })
-    )
-    for (const file of ['models.json', 'providers.json', 'provider-models.json']) {
-      const publishedBytes = fs.readFileSync(path.join(destinationDirectory, `v${REGISTRY_SCHEMA_VERSION}`, file))
-      expect(publishedBytes.equals(fs.readFileSync(path.join(sourceDirectory, file)))).toBe(true)
-    }
+    expect(published).toEqual([`v${REGISTRY_SCHEMA_VERSION}`])
+    for (const [file, contents] of Object.entries(previous))
+      expect(fs.readFileSync(path.join(oldDirectory, file), 'utf8')).toBe(contents)
+    expect(fs.existsSync(path.join(destinationDirectory, 'v1'))).toBe(false)
+    expect(
+      JSON.parse(fs.readFileSync(path.join(destinationDirectory, `v${REGISTRY_SCHEMA_VERSION}/providers.json`), 'utf8'))
+    ).toEqual(providers)
   })
 
   it('publishes the CherryIN Qwen4 Max offer only to the compatible catalog stream', async () => {
@@ -163,17 +157,16 @@ describe('publishRegistryCatalog', () => {
       )
     }
 
-    expect(JSON.parse(fs.readFileSync(path.join(destinationDirectory, 'v4', 'manifest.json'), 'utf8'))).toMatchObject({
-      minAppVersion: '2.1.11',
-      schemaVersion: 4
-    })
-    expect(hasOffer(4)).toBe(false)
+    expect(fs.existsSync(path.join(destinationDirectory, 'v4'))).toBe(false)
     expect(hasOffer(REGISTRY_SCHEMA_VERSION)).toBe(true)
   })
 
   it('gives legacy readers the paid canonical offer without losing callable alternatives', async () => {
     const { destinationDirectory } = makeDirectories()
     const sourceDirectory = path.resolve(COMPAT_DIRECTORY, '../data')
+    const legacy = path.join(destinationDirectory, 'v4')
+    fs.mkdirSync(legacy)
+    fs.writeFileSync(path.join(legacy, 'manifest.json'), JSON.stringify({ minAppVersion: REGISTRY_MIN_APP_VERSION }))
     await publishRegistryCatalog({
       ...publishOptions,
       sourceDirectory,
@@ -221,6 +214,11 @@ describe('publishRegistryCatalog', () => {
   it('keeps a model reaching an older schema by dropping only what it cannot represent', async () => {
     const { sourceDirectory, destinationDirectory } = makeDirectories()
     writeCatalog(sourceDirectory, OVERRIDE_WITH_UNKNOWN_EFFORT)
+    fs.mkdirSync(path.join(destinationDirectory, 'v1'))
+    fs.writeFileSync(
+      path.join(destinationDirectory, 'v1/manifest.json'),
+      JSON.stringify({ minAppVersion: publishOptions.minAppVersion })
+    )
 
     const published = await publishRegistryCatalog({ ...publishOptions, sourceDirectory, destinationDirectory })
 
@@ -274,7 +272,13 @@ describe('publishRegistryCatalog', () => {
     const oldFloor = ['2.0.9', '2.0.13', '2.1.4'][version - 1]
     fs.writeFileSync(path.join(directory, 'manifest.json'), JSON.stringify({ minAppVersion: oldFloor }))
 
-    await publishRegistryCatalog({ ...publishOptions, sourceDirectory, destinationDirectory, currentVersion: 4 })
+    await publishRegistryCatalog({
+      ...publishOptions,
+      sourceDirectory,
+      destinationDirectory,
+      currentVersion: 4,
+      minAppVersion: oldFloor
+    })
 
     const read = await readFrozenCatalog(version)
     const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'))
@@ -299,7 +303,7 @@ describe('publishRegistryCatalog', () => {
   })
 
   it.each([1, 2, 3])('publishes only executable legacy OpenAI controls in v%s', async (version) => {
-    const { sourceDirectory, destinationDirectory } = makeDirectories()
+    const { sourceDirectory, destinationDirectory } = makeDirectories(true)
     const endpointTypes = ['openai-image-generation', 'openai-image-edit']
     const supports = {
       numImages: { type: 'range', min: 1, max: 10, step: 1 },
@@ -381,7 +385,7 @@ describe('publishRegistryCatalog', () => {
   })
 
   it('retains a legacy model when optional image parameter vocabulary expands', async () => {
-    const { sourceDirectory, destinationDirectory } = makeDirectories()
+    const { sourceDirectory, destinationDirectory } = makeDirectories(true)
     writeCatalog(sourceDirectory, OVERRIDE_WITH_UNKNOWN_EFFORT)
     const readV3 = await readFrozenCatalog(3)
     const model = {
@@ -433,7 +437,7 @@ describe('publishRegistryCatalog', () => {
   })
 
   it.each([1, 2, 3])('preserves models and overrides in every v%s image mode', async (version) => {
-    const { sourceDirectory, destinationDirectory } = makeDirectories()
+    const { sourceDirectory, destinationDirectory } = makeDirectories(true)
     writeCatalog(sourceDirectory, OVERRIDE_WITH_UNKNOWN_EFFORT)
     const read = await readFrozenCatalog(version)
     const known = { quality: { type: 'enum', options: ['high', 'low'] } }
@@ -475,7 +479,7 @@ describe('publishRegistryCatalog', () => {
   })
 
   it('preserves current and unchanged legacy catalog bytes', async () => {
-    const { sourceDirectory, destinationDirectory } = makeDirectories()
+    const { sourceDirectory, destinationDirectory } = makeDirectories(true)
     writeCatalog(sourceDirectory, { providerId: 'openai', modelId: 'image-model' })
     const input =
       '{ "version": "untouched", "models": [{ "id": "image-model", "name": "Image model", "imageGeneration": { "modes": { "generate": { "supports": { "quality": { "type": "enum", "options": ["high"] }, "outputFormat": { "type": "enum", "options": ["png", "webp"], "default": "png" } } } } } }] }'
@@ -498,16 +502,6 @@ describe('publishRegistryCatalog', () => {
       fs.readFileSync(path.join(sourceDirectory, 'models.json'))
     )
   })
-
-  it.each(['models.json', 'providers.json', 'provider-models.json'])(
-    'preserves the generator content version and write shape for %s',
-    (file) => {
-      const original = fs.readFileSync(path.resolve(COMPAT_DIRECTORY, '../data', file), 'utf8')
-      const body = JSON.parse(original)
-      delete body.version
-      expect(stampAndSerialize(body)).toBe(`${JSON.stringify(JSON.parse(original), null, 2)}\n`)
-    }
-  )
 
   it('publishes the current version untouched', async () => {
     const { sourceDirectory, destinationDirectory } = makeDirectories()
@@ -549,10 +543,8 @@ describe('publishRegistryCatalog', () => {
 
     const v1 = JSON.parse(fs.readFileSync(path.join(destinationDirectory, 'v1/manifest.json'), 'utf8'))
     const v2 = JSON.parse(fs.readFileSync(path.join(destinationDirectory, 'v2/manifest.json'), 'utf8'))
-    expect(v1).toMatchObject({ minAppVersion: '2.0.9', schemaVersion: 1, revision: 41 })
+    expect(v1).toMatchObject({ minAppVersion: '2.0.9', schemaVersion: 1, revision: 35 })
     expect(v2).toMatchObject({ minAppVersion: '2.0.13', schemaVersion: 2 })
-    const override = JSON.parse(fs.readFileSync(path.join(destinationDirectory, 'v1/provider-models.json'), 'utf8'))
-    expect(v1.files).toEqual({ 'models.json': 'm1', 'providers.json': 'p1', 'provider-models.json': override.version })
-    expect(override.version).not.toBe('pm1')
+    expect(v1.files).toEqual({})
   })
 })

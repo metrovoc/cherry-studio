@@ -107,6 +107,7 @@ const SelectionActionUserModal: FC<SelectionActionUserModalProps> = ({
       isBuiltIn: false,
       icon: formData.icon,
       prompt: formData.prompt,
+      systemPrompt: formData.systemPrompt,
       runner,
       assistantId: formData.assistantId,
       agentId: formData.agentId,
@@ -129,7 +130,7 @@ const SelectionActionUserModal: FC<SelectionActionUserModalProps> = ({
       <DialogContent
         aria-describedby={undefined}
         closeOnOverlayClick={false}
-        className="max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-130">
+        className="max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-130">
         <DialogHeader>
           <DialogTitle>
             {editingAction
@@ -294,6 +295,24 @@ const SelectionActionUserModal: FC<SelectionActionUserModalProps> = ({
                 <Alert type="info" message={t('selection.settings.user_modal.agent.notice')} />
               </ModalSection>
             </>
+          )}
+          {runner === SELECTION_ACTION_RUNNER.DEFAULT && formData.systemPrompt !== undefined && (
+            <ModalSection>
+              <ModalSectionTitle>
+                <ModalSectionTitleLabel>
+                  {t('agent.right_pane.info.context_categories.system_prompt')}
+                </ModalSectionTitleLabel>
+                <Spacer />
+                <span className="select-text text-xs text-muted-foreground">{'{{language}}'}</span>
+              </ModalSectionTitle>
+              <Textarea.Input
+                aria-label={t('agent.right_pane.info.context_categories.system_prompt')}
+                value={formData.systemPrompt}
+                onChange={(e) => handleInputChange('systemPrompt', e.target.value)}
+                rows={6}
+                className="max-h-48 resize-none overflow-y-auto"
+              />
+            </ModalSection>
           )}
           <ModalSection>
             <ModalSectionTitle>

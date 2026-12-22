@@ -1,8 +1,11 @@
+import { EventEmitter } from 'events'
+
 import { MockApplicationUtils } from '@test-mocks/main/application'
 import { screen } from 'electron'
+import type { BrowserWindow, Rectangle } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// @application, electron, and @logger are globally mocked in tests/main.setup.ts.
+// @application and @logger are globally mocked in tests/main.setup.ts.
 import { application } from '@application'
 import { BaseService } from '@main/core/lifecycle/BaseService'
 import { WindowType } from '@main/core/window/types'
@@ -10,13 +13,15 @@ import type { SelectionAction } from '@shared/types/selection'
 
 import { MAIN_LAG_HOOK_PAUSE_MS } from '../mainLagHookPolicy'
 
-const { getApplicationIdMock, platformMock } = vi.hoisted(() => ({
-  getApplicationIdMock: vi.fn(() => 'com.kangfenmao.CherryStudio'),
+const { platformMock } = vi.hoisted(() => ({
   platformMock: { isWin: false }
 }))
 
-vi.mock('@main/utils/appEdition', () => ({
-  getApplicationId: getApplicationIdMock
+vi.mock('electron', () => ({
+  screen: {
+    getCursorScreenPoint: () => ({ x: 500, y: 300 }),
+    getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } })
+  }
 }))
 
 vi.mock('@main/core/platform', () => ({
@@ -317,7 +322,7 @@ describe('SelectionService macOS toolbar', () => {
       toolbarWindow: typeof toolbarWindow
       calculateToolbarPosition: () => { x: number; y: number }
       getToolbarRealSize: () => { toolbarWidth: number; toolbarHeight: number }
-      showToolbarAtPosition: (point: { x: number; y: number }, orientation: string, programName: string) => void
+      showToolbarAtPosition: (point: { x: number; y: number }, orientation: string) => void
     }
     access.toolbarWindow = toolbarWindow
     vi.spyOn(access, 'calculateToolbarPosition').mockReturnValue({ x: 10, y: 20 })
@@ -336,30 +341,11 @@ describe('SelectionService macOS toolbar', () => {
     vi.restoreAllMocks()
   })
 
-  it.each([
-    ['global', 'com.kangfenmao.CherryStudio'],
-    ['China', 'com.cherryai.cherrystudio.cn']
-  ])('preserves selection inside the %s edition', (_edition, applicationId) => {
-    getApplicationIdMock.mockReturnValue(applicationId)
+  it('shows without changing keyboard focus or the selected app’s workspace state', () => {
     const { access, toolbarWindow } = createToolbarHarness()
-
-    access.showToolbarAtPosition({ x: 10, y: 20 }, 'bottomLeft', applicationId)
-
+    access.showToolbarAtPosition({ x: 10, y: 20 }, 'bottomLeft')
+    expect(toolbarWindow.setFocusable).not.toHaveBeenCalled()
     expect(toolbarWindow.setVisibleOnAllWorkspaces).not.toHaveBeenCalled()
-    expect(toolbarWindow.showInactive).toHaveBeenCalledOnce()
-  })
-
-  it('treats the other edition as an external app', () => {
-    getApplicationIdMock.mockReturnValue('com.kangfenmao.CherryStudio')
-    const { access, toolbarWindow } = createToolbarHarness()
-
-    access.showToolbarAtPosition({ x: 10, y: 20 }, 'bottomLeft', 'com.cherryai.cherrystudio.cn')
-
-    expect(toolbarWindow.setFocusable).toHaveBeenCalledWith(false)
-    expect(toolbarWindow.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, {
-      visibleOnFullScreen: true,
-      skipTransformProcessType: true
-    })
     expect(toolbarWindow.showInactive).toHaveBeenCalledOnce()
   })
 })
@@ -644,91 +630,50 @@ describe('SelectionService.processAction — agent routing', () => {
   })
 })
 
-describe('SelectionService macOS action window', () => {
+describe('SelectionService remembered action size', () => {
+  let svc: InstanceType<typeof SelectionService>
+
   beforeEach(() => {
     vi.clearAllMocks()
     BaseService.resetInstances()
-    Object.assign(screen, {
-      getDisplayNearestPoint: vi.fn(() => ({
-        workArea: { x: 0, y: 0, width: 1440, height: 900 }
-      })),
-      getCursorScreenPoint: vi.fn(() => ({ x: 500, y: 400 }))
-    })
+    svc = new SelectionService()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await svc._doDestroy()
     BaseService.resetInstances()
     vi.restoreAllMocks()
   })
 
-  it.each([false, true])('keeps the invoking Space when showing a recycled panel (fullscreen=%s)', (fullScreen) => {
-    vi.useFakeTimers()
-    try {
-      let activeSpace = 'invoking-space'
-      let panelSpace = 'previous-space'
-      let visible = false
-      const handle = Buffer.alloc(8)
-      const svc = new SelectionService() as unknown as {
-        nativePanel: { moveToActiveSpace(handle: Buffer): void }
-        showActionWindow(actionWindow: unknown, isFullScreen: boolean): void
-      }
-      svc.nativePanel = {
-        moveToActiveSpace: vi.fn((actualHandle) => {
-          expect(actualHandle).toBe(handle)
-          panelSpace = activeSpace
-        })
-      }
-      const show = () => {
-        activeSpace = panelSpace
-        visible = true
-      }
-      const actionWindow = {
-        getNativeWindowHandle: () => handle,
-        setPosition: vi.fn(),
-        setBounds: vi.fn(),
-        setFocusable: vi.fn(),
-        alwaysOnTop: false,
-        isAlwaysOnTop: () => actionWindow.alwaysOnTop,
-        setAlwaysOnTop: vi.fn((value: boolean) => {
-          actionWindow.alwaysOnTop = value
-        }),
-        show: vi.fn(show),
-        showInactive: vi.fn(show),
-        isDestroyed: () => false,
-        focus: vi.fn()
-      }
+  it('opens the next action at the normal size after a fullscreen or maximized resize', async () => {
+    const access = svc as unknown as { isRemeberWinSize: boolean }
+    const wm = application.get('WindowManager')
+    let bounds = { x: 0, y: 0, width: 1920, height: 1080 }
+    Object.assign(svc, { nativePanel: { configurePanel: () => {} } })
+    const actionWindow = Object.assign(new EventEmitter(), {
+      getNativeWindowHandle: () => Buffer.alloc(1),
+      isDestroyed: () => false,
+      getBounds: () => bounds,
+      getNormalBounds: () => ({ x: 100, y: 100, width: 640, height: 480 }),
+      setPosition: (x: number, y: number) => {
+        bounds = { ...bounds, x, y }
+      },
+      setBounds: (nextBounds: Rectangle) => {
+        bounds = nextBounds
+      },
+      showInactive: () => {}
+    })
 
-      svc.showActionWindow(actionWindow, fullScreen)
+    await svc._doInit()
+    const created = vi.mocked(wm.onWindowCreatedByType).mock.calls.find(([type]) => type === WindowType.SelectionAction)
+    const onCreated = created![1] as (managed: { window: typeof actionWindow }) => void
+    onCreated({ window: actionWindow })
+    access.isRemeberWinSize = true
+    actionWindow.emit('resized')
 
-      expect(actionWindow.setAlwaysOnTop.mock.calls).toEqual(fullScreen ? [[true]] : [[true], [false]])
-      const moveToActiveSpace = vi.mocked(svc.nativePanel.moveToActiveSpace)
-      expect(actionWindow.setAlwaysOnTop.mock.invocationCallOrder[0]).toBeLessThan(
-        moveToActiveSpace.mock.invocationCallOrder[0]
-      )
-      const showWindow = fullScreen ? actionWindow.showInactive : actionWindow.show
-      expect(moveToActiveSpace.mock.invocationCallOrder[0]).toBeLessThan(showWindow.mock.invocationCallOrder[0])
-      if (!fullScreen) {
-        expect(showWindow.mock.invocationCallOrder[0]).toBeLessThan(
-          actionWindow.setAlwaysOnTop.mock.invocationCallOrder[1]
-        )
-        expect(actionWindow.isAlwaysOnTop()).toBe(false)
-      }
-      expect(fullScreen ? actionWindow.show : actionWindow.showInactive).not.toHaveBeenCalled()
-      expect(actionWindow.setFocusable.mock.calls).toEqual(fullScreen ? [[false]] : [])
-      expect(actionWindow.focus).not.toHaveBeenCalled()
-      vi.advanceTimersByTime(49)
-      expect(actionWindow.setAlwaysOnTop.mock.calls).toEqual(fullScreen ? [[true]] : [[true], [false]])
-      vi.runAllTimers()
+    vi.spyOn(wm, 'getWindow').mockReturnValue(actionWindow as unknown as BrowserWindow)
+    svc.processAction({ id: 'translate', name: 'Translate', enabled: true, isBuiltIn: true, selectedText: 'Hello' })
 
-      expect(actionWindow.setAlwaysOnTop.mock.calls).toEqual([[true], [false]])
-      expect(actionWindow.isAlwaysOnTop()).toBe(false)
-      expect(actionWindow.setFocusable.mock.calls).toEqual(fullScreen ? [[false], [true]] : [])
-      expect(actionWindow.focus).toHaveBeenCalledTimes(fullScreen ? 1 : 0)
-      expect(visible).toBe(true)
-      expect(activeSpace).toBe('invoking-space')
-      expect(panelSpace).toBe('invoking-space')
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(bounds).toMatchObject({ width: 640, height: 480 })
   })
 })

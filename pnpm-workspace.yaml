@@ -105,6 +105,7 @@ overrides:
   "fetch-socks>undici": "7.30.5"
 
 patchedDependencies:
+  selection-hook@2.1.2: patches/selection-hook@2.1.2.patch
   # Preserve the parsed diagram background in the single-SVG TeaVM renderer (issue #25658).
   "@plantuml/mcp-js@0.2.4": patches/@plantuml__mcp-js@0.2.4.patch
   "@larksuiteoapi/node-sdk@1.73.0": patches/@larksuiteoapi__node-sdk@1.73.0.patch

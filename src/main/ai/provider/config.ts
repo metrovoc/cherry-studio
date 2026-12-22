@@ -57,6 +57,7 @@ import { buildCherryCloudProviderConfig, ModelUnavailableError } from './cherryC
 import {
   CODEX_SKIP_WEBSOCKET,
   CODEX_TOPIC_HEADER,
+  adaptCodexResponse,
   buildCodexRequestHeaders,
   prepareCodexBody,
   resolveCodexSessionId
@@ -586,30 +587,37 @@ export function buildCodexFetch() {
       url.pathname.endsWith('/responses') &&
       ['https:', 'http:'].includes(url.protocol)
 
-    return application.get('OAuthRuntimeService').authenticatedFetch(
-      OPENAI_CODEX_PROVIDER_ID,
-      (creds) => ({
-        input,
-        init: {
-          ...init,
-          headers: buildCodexRequestHeaders(
-            init?.headers,
-            { accessToken: creds.accessToken, accountId: creds.accountId ?? null },
-            getCodexClientVersion(),
-            sessionId
-          ),
-          body
-        }
-      }),
-      async (target, request) => {
-        if (streaming) {
-          const response = await codexWebSocketPool.send(url, request, application.get('ProxyService').appliedProxyKey)
-          if (response) return response
-        }
-        return customFetch(target, request)
-      },
-      { notSignedInMessage: 'Not signed in to OpenAI Codex. Open the provider settings and sign in again.' }
-    )
+    return application
+      .get('OAuthRuntimeService')
+      .authenticatedFetch(
+        OPENAI_CODEX_PROVIDER_ID,
+        (creds) => ({
+          input,
+          init: {
+            ...init,
+            headers: buildCodexRequestHeaders(
+              init?.headers,
+              { accessToken: creds.accessToken, accountId: creds.accountId ?? null },
+              getCodexClientVersion(),
+              sessionId
+            ),
+            body
+          }
+        }),
+        async (target, request) => {
+          if (streaming) {
+            const response = await codexWebSocketPool.send(
+              url,
+              request,
+              application.get('ProxyService').appliedProxyKey
+            )
+            if (response) return response
+          }
+          return customFetch(target, request)
+        },
+        { notSignedInMessage: 'Not signed in to OpenAI Codex. Open the provider settings and sign in again.' }
+      )
+      .then((response) => adaptCodexResponse(response, init?.body))
   }
 }
 
@@ -659,19 +667,22 @@ function buildGrokCliFetch() {
       }
     }
 
-    return application.get('OAuthRuntimeService').authenticatedFetch(
-      GROK_CLI_PROVIDER_ID,
-      (creds) => ({
-        input,
-        init: {
-          ...init,
-          headers: buildGrokCliRequestHeaders(init?.headers, { accessToken: creds.accessToken, modelId }),
-          body
-        }
-      }),
-      customFetch,
-      { notSignedInMessage: 'Not signed in to Grok CLI. Open the provider settings and sign in again.' }
-    )
+    return application
+      .get('OAuthRuntimeService')
+      .authenticatedFetch(
+        GROK_CLI_PROVIDER_ID,
+        (creds) => ({
+          input,
+          init: {
+            ...init,
+            headers: buildGrokCliRequestHeaders(init?.headers, { accessToken: creds.accessToken, modelId }),
+            body
+          }
+        }),
+        customFetch,
+        { notSignedInMessage: 'Not signed in to Grok CLI. Open the provider settings and sign in again.' }
+      )
+      .then((response) => adaptCodexResponse(response, init?.body))
   }
 }
 

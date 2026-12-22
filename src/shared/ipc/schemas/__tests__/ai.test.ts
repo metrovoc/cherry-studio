@@ -80,6 +80,17 @@ describe('ai IPC schemas — uniqueModelId validation', () => {
 describe('ai.stream.open IPC schema', () => {
   const openStream = aiRequestSchemas['ai.stream.open'].input
 
+  it('keeps a one-shot system prompt separate from the user selection', () => {
+    const input = {
+      trigger: 'submit-message',
+      topicId: 'topic-1',
+      userMessageParts: [{ type: 'text', text: 'Selected text: hello' }],
+      oneShot: true,
+      systemPrompt: 'Explain in en-US'
+    }
+    expect(openStream.parse(input)).toMatchObject(input)
+  })
+
   it('preserves reserved-branch target intent at the renderer-to-main boundary', () => {
     expect(
       openStream.parse({

@@ -39,6 +39,15 @@ diff --git a/dist/index.d.ts b/dist/index.d.ts
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
+@@ -67,7 +67,7 @@
+   const supportsFlexProcessing = oSeriesVersion != null && oSeriesVersion >= 3 || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+   const supportsPriorityProcessing = modelId.startsWith("gpt-4") || gptVersion != null && gptVersion.major >= 5 && !isGptNanoModel && !isGptChatModel || oSeriesVersion != null && oSeriesVersion >= 3;
+   const isReasoningModel = oSeriesVersion != null || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+-  const supportsNonReasoningParameters = !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
++  const supportsNonReasoningParameters = modelId === "gpt-6-sol" || modelId === "gpt-6-luna" || !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
+   const systemMessageMode = isReasoningModel ? "developer" : "system";
+   return {
+     supportsFlexProcessing,
 @@ -868,6 +868,7 @@
         * the GPT tokenizer) to an associated bias value from -100 to 100.
         */
@@ -359,6 +368,9 @@ diff --git a/dist/index.js b/dist/index.js
        if (!((openaiOptions == null ? void 0 : openaiOptions.reasoningEffort) === "none" && modelCapabilities.supportsNonReasoningParameters)) {
          if (baseArgs.temperature != null) {
            baseArgs.temperature = void 0;
+@@ -7783,1 +7825,1 @@
+-      if (modelCapabilities.supportedReasoningEfforts != null && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
++      if (modelCapabilities.supportedReasoningEfforts != null && !(resolvedReasoningEffort === "none" && modelCapabilities.supportsNonReasoningParameters) && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
 @@ -7908,6 +7950,21 @@
      for (const part of response.output) {
        switch (part.type) {
@@ -512,6 +524,15 @@ diff --git a/dist/index.js b/dist/index.js
 diff --git a/dist/index.mjs b/dist/index.mjs
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
+@@ -58,7 +58,7 @@
+   const supportsFlexProcessing = oSeriesVersion != null && oSeriesVersion >= 3 || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+   const supportsPriorityProcessing = modelId.startsWith("gpt-4") || gptVersion != null && gptVersion.major >= 5 && !isGptNanoModel && !isGptChatModel || oSeriesVersion != null && oSeriesVersion >= 3;
+   const isReasoningModel = oSeriesVersion != null || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+-  const supportsNonReasoningParameters = !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
++  const supportsNonReasoningParameters = modelId === "gpt-6-sol" || modelId === "gpt-6-luna" || !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
+   const systemMessageMode = isReasoningModel ? "developer" : "system";
+   return {
+     supportsFlexProcessing,
 @@ -871,6 +871,7 @@
         * the GPT tokenizer) to an associated bias value from -100 to 100.
         */
@@ -832,6 +853,9 @@ diff --git a/dist/index.mjs b/dist/index.mjs
        if (!((openaiOptions == null ? void 0 : openaiOptions.reasoningEffort) === "none" && modelCapabilities.supportsNonReasoningParameters)) {
          if (baseArgs.temperature != null) {
            baseArgs.temperature = void 0;
+@@ -7912,1 +7954,1 @@
+-      if (modelCapabilities.supportedReasoningEfforts != null && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
++      if (modelCapabilities.supportedReasoningEfforts != null && !(resolvedReasoningEffort === "none" && modelCapabilities.supportsNonReasoningParameters) && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
 @@ -8037,6 +8079,21 @@
      for (const part of response.output) {
        switch (part.type) {
@@ -1023,6 +1047,15 @@ diff --git a/dist/internal/index.d.ts b/dist/internal/index.d.ts
 diff --git a/dist/internal/index.js b/dist/internal/index.js
 --- a/dist/internal/index.js
 +++ b/dist/internal/index.js
+@@ -107,7 +107,7 @@
+   const supportsFlexProcessing = oSeriesVersion != null && oSeriesVersion >= 3 || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+   const supportsPriorityProcessing = modelId.startsWith("gpt-4") || gptVersion != null && gptVersion.major >= 5 && !isGptNanoModel && !isGptChatModel || oSeriesVersion != null && oSeriesVersion >= 3;
+   const isReasoningModel = oSeriesVersion != null || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+-  const supportsNonReasoningParameters = !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
++  const supportsNonReasoningParameters = modelId === "gpt-6-sol" || modelId === "gpt-6-luna" || !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
+   const systemMessageMode = isReasoningModel ? "developer" : "system";
+   return {
+     supportsFlexProcessing,
 @@ -908,6 +908,7 @@
         * the GPT tokenizer) to an associated bias value from -100 to 100.
         */
@@ -1343,6 +1376,9 @@ diff --git a/dist/internal/index.js b/dist/internal/index.js
        if (!((openaiOptions == null ? void 0 : openaiOptions.reasoningEffort) === "none" && modelCapabilities.supportsNonReasoningParameters)) {
          if (baseArgs.temperature != null) {
            baseArgs.temperature = void 0;
+@@ -8065,1 +8107,1 @@
+-      if (modelCapabilities.supportedReasoningEfforts != null && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
++      if (modelCapabilities.supportedReasoningEfforts != null && !(resolvedReasoningEffort === "none" && modelCapabilities.supportsNonReasoningParameters) && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
 @@ -8190,6 +8232,21 @@
      for (const part of response.output) {
        switch (part.type) {
@@ -1496,6 +1532,15 @@ diff --git a/dist/internal/index.js b/dist/internal/index.js
 diff --git a/dist/internal/index.mjs b/dist/internal/index.mjs
 --- a/dist/internal/index.mjs
 +++ b/dist/internal/index.mjs
+@@ -50,7 +50,7 @@
+   const supportsFlexProcessing = oSeriesVersion != null && oSeriesVersion >= 3 || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+   const supportsPriorityProcessing = modelId.startsWith("gpt-4") || gptVersion != null && gptVersion.major >= 5 && !isGptNanoModel && !isGptChatModel || oSeriesVersion != null && oSeriesVersion >= 3;
+   const isReasoningModel = oSeriesVersion != null || gptVersion != null && gptVersion.major >= 5 && !isGptChatModel;
+-  const supportsNonReasoningParameters = !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
++  const supportsNonReasoningParameters = modelId === "gpt-6-sol" || modelId === "gpt-6-luna" || !isGpt6OrLaterModel && gptVersion != null && (gptVersion.major > 5 || gptVersion.major === 5 && ((_e = gptVersion.minor) != null ? _e : 0) >= 1);
+   const systemMessageMode = isReasoningModel ? "developer" : "system";
+   return {
+     supportsFlexProcessing,
 @@ -863,6 +863,7 @@
         * the GPT tokenizer) to an associated bias value from -100 to 100.
         */
@@ -1816,6 +1861,9 @@ diff --git a/dist/internal/index.mjs b/dist/internal/index.mjs
        if (!((openaiOptions == null ? void 0 : openaiOptions.reasoningEffort) === "none" && modelCapabilities.supportsNonReasoningParameters)) {
          if (baseArgs.temperature != null) {
            baseArgs.temperature = void 0;
+@@ -8164,1 +8206,1 @@
+-      if (modelCapabilities.supportedReasoningEfforts != null && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
++      if (modelCapabilities.supportedReasoningEfforts != null && !(resolvedReasoningEffort === "none" && modelCapabilities.supportsNonReasoningParameters) && (baseArgs.top_logprobs != null || ((_k = baseArgs.include) == null ? void 0 : _k.includes("message.output_text.logprobs")))) {
 @@ -8289,6 +8331,21 @@
      for (const part of response.output) {
        switch (part.type) {
