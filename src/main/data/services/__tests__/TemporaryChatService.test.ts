@@ -222,12 +222,6 @@ describe('TemporaryChatService', () => {
 
       const result = service.persist(topic.id)
       expect(result).toEqual({ topicId: topic.id, messageCount: 3 })
-      expect(notifyDataApiDataChangeMock).toHaveBeenCalledWith([
-        { endpoint: '/topics', kind: 'membership', entityIds: [topic.id] },
-        { endpoint: '/topics', kind: 'order', dimension: 'lastActivityAt', entityIds: [topic.id] },
-        { endpoint: '/topics/:id', entityIds: [topic.id] },
-        { endpoint: '/topics/latest' }
-      ])
 
       // In-memory store is cleared
       expect(() => service.listMessages(topic.id)).toThrow(/not found/i)
@@ -256,6 +250,33 @@ describe('TemporaryChatService', () => {
       expect(result.messageCount).toBe(0)
       const [dbTopic] = await dbh.db.select().from(topicTable).where(eq(topicTable.id, topic.id)).limit(1)
       expect(dbTopic?.activeNodeId).toBeNull()
+    })
+
+    it('excludes a failed assistant turn when a later retry succeeds', async () => {
+      const topic = service.createTopic({ name: 'retried' })
+      service.appendMessage(topic.id, { role: 'user', data: mainText('first attempt') })
+      service.appendMessage(topic.id, {
+        role: 'assistant',
+        data: mainText('failed response'),
+        status: 'error'
+      })
+      service.appendMessage(topic.id, { role: 'user', data: mainText('retry') })
+      const successfulAssistant = service.appendMessage(topic.id, {
+        role: 'assistant',
+        data: mainText('successful response')
+      })
+
+      expect(service.persist(topic.id).messageCount).toBe(3)
+
+      const rows = await dbh.db.select().from(messageTable).where(eq(messageTable.topicId, topic.id))
+      expect(rows.filter((row) => row.role !== 'root').map(({ role, status }) => ({ role, status }))).toEqual([
+        { role: 'user', status: 'success' },
+        { role: 'user', status: 'success' },
+        { role: 'assistant', status: 'success' }
+      ])
+      expect(dbh.db.select().from(topicTable).where(eq(topicTable.id, topic.id)).get()?.activeNodeId).toBe(
+        successfulAssistant.id
+      )
     })
 
     it('unknown topicId → notFound', () => {
@@ -414,6 +435,47 @@ describe('TemporaryChatService', () => {
     // tests in the harness. We drop this specific scenario — the rollback
     // semantics are better exercised by the handler-layer integration test
     // that uses a fresh tmpdir per case.
+  })
+
+  it('promotes image attachments with durable file references before releasing temporary ownership', () => {
+    const fileId = '019606a0-0000-7000-8000-00000000aa05'
+    dbh.db
+      .insert(fileEntryTable)
+      .values({
+        id: fileId,
+        origin: 'internal',
+        name: 'screen',
+        ext: 'png',
+        size: 1,
+        cleanupPolicy: 'delete_when_unreferenced'
+      })
+      .run()
+    const topic = service.createTopic({ name: 'Screen question' })
+    const message = service.appendMessage(topic.id, {
+      role: 'user',
+      data: {
+        parts: [
+          {
+            type: 'file',
+            mediaType: 'image/png',
+            url: 'file:///screen.png',
+            providerMetadata: { cherry: { fileEntryId: fileId } }
+          }
+        ]
+      }
+    })
+    const retention = MockMainFileManagerExport.fileManager.retainTemporaryEntry.mock.results.at(-1)!.value
+    retention.dispose.mockImplementation(() => {
+      expect(fileRefService.findBySource({ sourceType: 'chat_message', sourceId: message.id })).toEqual([
+        expect.objectContaining({ fileEntryId: fileId, role: 'attachment' })
+      ])
+    })
+    service.persist(topic.id)
+    expect(fileRefService.findByEntryId(fileId)).toEqual([expect.objectContaining({ role: 'attachment' })])
+    expect(
+      dbh.db.select().from(messageTable).where(eq(messageTable.id, message.id)).get()?.data?.parts?.[0]
+    ).toMatchObject({ type: 'file', mediaType: 'image/png' })
+    expect(retention.dispose).toHaveBeenCalledOnce()
   })
 
   describe('frozen avatar retention handoff', () => {

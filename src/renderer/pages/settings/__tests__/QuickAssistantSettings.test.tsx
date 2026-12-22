@@ -12,8 +12,8 @@ import QuickAssistantSettings from '../QuickAssistantSettings'
 
 const assistantState = vi.hoisted(() => ({
   assistants: [
-    { id: 'assistant-1', name: 'Assistant 1' },
-    { id: 'assistant-2', name: 'Assistant 2' }
+    { id: 'assistant-1', name: 'Assistant 1', modelId: 'provider::model-1', modelName: 'Model 1' },
+    { id: 'assistant-2', name: 'Assistant 2', modelId: 'provider::model-2', modelName: 'Model 2' }
   ],
   hasLoaded: true
 }))
@@ -29,6 +29,10 @@ const defaultModelFixture = {
   isEnabled: true,
   isHidden: false
 } satisfies Model
+
+const modelAvatarMock = vi.hoisted(() =>
+  vi.fn(({ model }: { model?: { id: string; name: string }; size: number }) => <span data-model-id={model?.id} />)
+)
 
 vi.mock('@cherrystudio/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof CherryStudioUi>()
@@ -103,8 +107,24 @@ vi.mock('@cherrystudio/ui', async (importOriginal) => {
           )
         )
       ),
-    Switch: ({ checked, disabled, 'aria-label': ariaLabel }: React.ComponentProps<typeof actual.Switch>) =>
-      React.createElement('input', { 'aria-label': ariaLabel, checked, disabled, readOnly: true, type: 'checkbox' })
+    Switch: ({
+      'aria-label': ariaLabel,
+      checked,
+      disabled,
+      onCheckedChange
+    }: {
+      'aria-label'?: string
+      checked: boolean
+      disabled?: boolean
+      onCheckedChange?: (checked: boolean) => void
+    }) =>
+      React.createElement('input', {
+        'aria-label': ariaLabel,
+        checked,
+        disabled,
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => onCheckedChange?.(event.target.checked),
+        type: 'checkbox'
+      })
   }
 })
 
@@ -136,7 +156,7 @@ vi.mock('@renderer/services/toast', () => ({
 }))
 
 vi.mock('@renderer/components/Avatar/ModelAvatar', () => ({
-  default: () => null
+  default: modelAvatarMock
 }))
 
 vi.mock('@renderer/components/quickAssistant/home/QuickAssistantView', () => ({
@@ -153,13 +173,15 @@ describe('QuickAssistantSettings', () => {
   beforeEach(() => {
     MockUsePreferenceUtils.resetMocks()
     MockUsePreferenceUtils.setPreferenceValue('feature.quick_assistant.enabled', true)
+    MockUsePreferenceUtils.setPreferenceValue('feature.quick_assistant.save_conversations', false)
     assistantState.assistants = [
-      { id: 'assistant-1', name: 'Assistant 1' },
-      { id: 'assistant-2', name: 'Assistant 2' }
+      { id: 'assistant-1', name: 'Assistant 1', modelId: 'provider::model-1', modelName: 'Model 1' },
+      { id: 'assistant-2', name: 'Assistant 2', modelId: 'provider::model-2', modelName: 'Model 2' }
     ]
     assistantState.hasLoaded = true
     modelState.defaultModel = undefined
     navigateMock.mockClear()
+    modelAvatarMock.mockClear()
   })
 
   it('keeps saved options visible and disables their controls when Quick Assistant is off', () => {
@@ -193,7 +215,9 @@ describe('QuickAssistantSettings', () => {
 
     expect(screen.getByRole('radio', { name: 'settings.models.use_assistant' })).toHaveAttribute('aria-checked', 'true')
 
-    assistantState.assistants = [{ id: 'assistant-2', name: 'Assistant 2' }]
+    assistantState.assistants = [
+      { id: 'assistant-2', name: 'Assistant 2', modelId: 'provider::model-2', modelName: 'Model 2' }
+    ]
     rerender(<QuickAssistantSettings />)
 
     expect(screen.getByRole('radio', { name: 'settings.models.use_model' })).toHaveAttribute('aria-checked', 'true')
@@ -233,5 +257,32 @@ describe('QuickAssistantSettings', () => {
       expect(MockUsePreferenceUtils.getPreferenceValue('feature.quick_assistant.assistant_id')).toBe('assistant-2')
     })
     expect(screen.queryByTestId('assistant-popover')).not.toBeInTheDocument()
+  })
+
+  it('renders each assistant with its own model avatar', () => {
+    MockUsePreferenceUtils.setPreferenceValue('feature.quick_assistant.assistant_id', 'assistant-1')
+    render(<QuickAssistantSettings />)
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+
+    const renderedModelIds = modelAvatarMock.mock.calls.map(([props]) => props.model?.id)
+    expect(renderedModelIds).toContain('provider::model-1')
+    expect(renderedModelIds).toContain('provider::model-2')
+  })
+
+  it('moves model mode to an assistant when Saved is selected', async () => {
+    const user = userEvent.setup()
+    MockUsePreferenceUtils.setPreferenceValue('feature.quick_assistant.assistant_id', '')
+    const { rerender } = render(<QuickAssistantSettings />)
+
+    await user.click(screen.getByRole('radio', { name: 'settings.quickAssistant.conversation_mode_saved' }))
+
+    await waitFor(() => {
+      expect(MockUsePreferenceUtils.getPreferenceValue('feature.quick_assistant.save_conversations')).toBe(true)
+      expect(MockUsePreferenceUtils.getPreferenceValue('feature.quick_assistant.assistant_id')).toBe('assistant-1')
+    })
+
+    rerender(<QuickAssistantSettings />)
+    expect(screen.getByRole('radio', { name: 'settings.models.use_model' })).toBeDisabled()
   })
 })

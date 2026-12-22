@@ -8,22 +8,24 @@ import type { SelectionActionSession } from '@shared/types/selection'
 
 import ActionWindow from '../ActionWindow'
 
-const { actionState, ipcRequest, opacityPreference, platform, readAloud, dismissalListeners } = vi.hoisted(() => ({
-  actionState: {
-    value: {
-      id: 'test-action',
-      name: 'Test action',
-      icon: 'test-icon',
-      isBuiltIn: false,
-      sessionId: 'session-1'
-    } as SelectionActionSession
-  },
-  ipcRequest: vi.fn(),
-  opacityPreference: { value: 100 },
-  platform: { isMac: false },
-  readAloud: vi.fn<(input: ReadTextAloudInput) => Promise<void>>(async () => undefined),
-  dismissalListeners: new Set<(payload: { sessionId: string }) => void>()
-}))
+const { actionState, ipcRequest, opacityPreference, autoPinPreference, platform, readAloud, dismissalListeners } =
+  vi.hoisted(() => ({
+    actionState: {
+      value: {
+        id: 'test-action',
+        name: 'Test action',
+        icon: 'test-icon',
+        isBuiltIn: false,
+        sessionId: 'session-1'
+      } as SelectionActionSession
+    },
+    ipcRequest: vi.fn(),
+    opacityPreference: { value: 100 },
+    autoPinPreference: { value: false },
+    platform: { isMac: false },
+    readAloud: vi.fn<(input: ReadTextAloudInput) => Promise<void>>(async () => undefined),
+    dismissalListeners: new Set<(payload: { sessionId: string }) => void>()
+  }))
 
 vi.mock('@renderer/services/voice', () => ({
   readTextAloud: readAloud
@@ -51,6 +53,7 @@ vi.mock('@cherrystudio/ui', async (importOriginal) => {
 
 vi.mock('@data/hooks/usePreference', () => ({
   usePreference: (key: string) => {
+    if (key === 'feature.selection.auto_pin') return [autoPinPreference.value]
     if (key === 'feature.selection.action_window_opacity') return [opacityPreference.value]
     return [false]
   }
@@ -101,6 +104,8 @@ describe('ActionWindow surface', () => {
       sessionId: 'session-1'
     } as SelectionActionSession
     opacityPreference.value = 100
+    autoPinPreference.value = false
+    ipcRequest.mockClear()
     platform.isMac = false
     readAloud.mockClear()
     HTMLElement.prototype.scrollTo = vi.fn()
@@ -125,6 +130,30 @@ describe('ActionWindow surface', () => {
     actionState.value = { ...actionState.value, sessionId: 'session-3' }
     view.rerender(<ActionWindow />)
     expect(second.aborted).toBe(true)
+  })
+
+  it.each([false, true])(
+    'leaves native session pin initialization to main for auto-pin %s, but applies preference changes',
+    (autoPin) => {
+      autoPinPreference.value = autoPin
+      const { rerender } = render(<ActionWindow />)
+      expect(ipcRequest).not.toHaveBeenCalledWith('selection.pin_action_window', autoPin)
+      autoPinPreference.value = !autoPin
+      rerender(<ActionWindow />)
+      expect(ipcRequest).toHaveBeenCalledWith('selection.pin_action_window', !autoPin)
+      autoPinPreference.value = autoPin
+      rerender(<ActionWindow />)
+      expect(ipcRequest).toHaveBeenCalledWith('selection.pin_action_window', autoPin)
+    }
+  )
+
+  it('uses an opaque popover surface at 100% window opacity', () => {
+    const { container } = render(<ActionWindow />)
+    const windowFrame = container.firstElementChild
+
+    expect(windowFrame).toHaveClass('bg-popover')
+    expect(windowFrame).not.toHaveClass('bg-background')
+    expect(windowFrame).toHaveStyle({ opacity: '1' })
   })
 
   it('lets the action body shrink so long result content cannot blow out the panel', () => {
@@ -179,6 +208,6 @@ describe('ActionWindow surface', () => {
     })
     expect(container.firstElementChild).toHaveStyle({ opacity: '0.6' })
     expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledWith({ top: 0 })
-    expect(ipcRequest).toHaveBeenCalledWith('selection.pin_action_window', false)
+    expect(ipcRequest).not.toHaveBeenCalledWith('selection.pin_action_window', false)
   })
 })

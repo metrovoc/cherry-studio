@@ -16,9 +16,9 @@ import { createLatestReconciler, type LatestReconciler } from '@main/core/concur
 import { type Activatable, BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { isDev, isLinux, isMac, isWin } from '@main/core/platform'
 import { WindowType } from '@main/core/window/types'
-import { getApplicationId } from '@main/utils/appEdition'
 import { SelectionTriggerMode } from '@shared/data/preference/preferenceTypes'
-import { isAgentSelectionAction, type SelectionAction, type SelectionActionSession } from '@shared/types/selection'
+import type { SelectionActionWindowData } from '@shared/ipc/schemas/selection'
+import { isAgentSelectionAction, type SelectionAction } from '@shared/types/selection'
 
 import { decideMainLagHookAction, MAIN_LAG_HOOK_SAMPLE_INTERVAL_MS } from './mainLagHookPolicy'
 import { SELECTION_FINETUNED_LIST, SELECTION_PREDEFINED_BLACKLIST } from './selectionConfig'
@@ -109,6 +109,9 @@ export class SelectionService extends BaseService implements Activatable {
   // querying WindowManager at each call site. Kept in sync via onWindowCreated/Destroyed.
   private toolbarWindow: BrowserWindow | null = null
   private toolbarWindowId: string | null = null
+  private actionWindows = new Map<string, { data: SelectionActionWindowData; pinned: boolean; ready: boolean }>()
+  private actionWindowCleanups = new Map<string, () => void>()
+  private quickAssistantCleanup: (() => void) | null = null
 
   private isHideByMouseKeyListenerActive: boolean = false
   private isCtrlkeyListenerActive: boolean = false
@@ -263,12 +266,6 @@ export class SelectionService extends BaseService implements Activatable {
   protected async onInit(): Promise<void> {
     const wm = application.get('WindowManager')
 
-    const actionWindowListeners = new Map<string, () => void>()
-    this.registerDisposable(() => {
-      for (const dispose of actionWindowListeners.values()) dispose()
-      actionWindowListeners.clear()
-    })
-
     // Inject behavior into newly-created Selection windows. onWindowCreatedByType fires
     // synchronously before content loads, so listeners here attach before the renderer
     // can start sending IPC messages.
@@ -289,34 +286,43 @@ export class SelectionService extends BaseService implements Activatable {
       wm.onWindowCreatedByType(WindowType.SelectionAction, (mw) => {
         if (isMac) this.getNativePanel().configurePanel(mw.window.getNativeWindowHandle())
         const onHide = () => {
-          const session = wm.getInitData(mw.id) as SelectionActionSession | null
+          if (mw.window.isVisible() || this.actionWindows.get(mw.id)?.ready === false) return
+          const session = wm.getInitData(mw.id) as SelectionActionWindowData | null
           if (session) {
             application.get('IpcApiService').send(mw.id, 'selection.action_dismissed', { sessionId: session.sessionId })
           }
         }
-        const dispose = () => {
-          mw.window.removeListener('hide', onHide)
-          mw.window.removeListener('closed', dispose)
-          actionWindowListeners.delete(mw.id)
-        }
-        actionWindowListeners.set(mw.id, dispose)
-        mw.window.on('hide', onHide)
-        mw.window.once('closed', dispose)
-        mw.window.on('resized', () => {
+        const resized = () => {
           if (mw.window.isDestroyed()) return
           if (this.isRemeberWinSize) {
-            this.lastActionWindowSize = {
-              width: mw.window.getBounds().width,
-              height: mw.window.getBounds().height
-            }
+            const { width, height } = mw.window.getNormalBounds()
+            this.lastActionWindowSize = { width, height }
           }
-        })
+        }
+        const dispose = () => {
+          mw.window.removeListener('hide', onHide)
+          mw.window.removeListener('resized', resized)
+          mw.window.removeListener('closed', dispose)
+          this.actionWindowCleanups.delete(mw.id)
+          this.actionWindows.delete(mw.id)
+        }
+        mw.window.on('hide', onHide)
+        mw.window.on('resized', resized)
+        mw.window.once('closed', dispose)
+        this.actionWindowCleanups.set(mw.id, dispose)
       })
     )
+    this.registerDisposable(() => {
+      for (const dispose of this.actionWindowCleanups.values()) dispose()
+    })
+
+    this.registerDisposable(
+      wm.onWindowCreatedByType(WindowType.QuickAssistant, ({ window }) => this.observeQuickAssistant(window))
+    )
+    wm.getWindowsByType(WindowType.QuickAssistant).forEach((window) => this.observeQuickAssistant(window))
+    this.registerDisposable(() => this.quickAssistantCleanup?.())
 
     // Destruction: keep the cached toolbar reference in sync.
-    // The macOS focus dance on hide/close is handled by the macRestoreFocusOnHide quirk
-    // (see WindowManager.applyQuirks) — no subscription needed here.
     this.registerDisposable(
       wm.onWindowDestroyedByType(WindowType.SelectionToolbar, ({ id }) => {
         if (id === this.toolbarWindowId) {
@@ -383,6 +389,7 @@ export class SelectionService extends BaseService implements Activatable {
     }
     this.selectionHook = null
     this.initStatus = false
+    this.actionWindows.clear()
     this.logInfo('SelectionService stopped via lifecycle', true)
   }
 
@@ -604,7 +611,7 @@ export class SelectionService extends BaseService implements Activatable {
    * @param point Reference point for positioning, logical coordinates
    * @param orientation Preferred position relative to reference point
    */
-  private showToolbarAtPosition(point: Point, orientation: RelativeOrientation, programName: string): void {
+  private showToolbarAtPosition(point: Point, orientation: RelativeOrientation): void {
     if (!this.isToolbarAlive()) {
       // Toolbar was destroyed (e.g., crash recovery). Re-open via WindowManager — the
       // onWindowCreated handler will call setupToolbarBehavior() and update toolbarWindow.
@@ -615,7 +622,7 @@ export class SelectionService extends BaseService implements Activatable {
       const newToolbar = wm.getWindow(this.toolbarWindowId)
       if (newToolbar) {
         newToolbar.once('ready-to-show', () => {
-          this.showToolbarAtPosition(point, orientation, programName)
+          this.showToolbarAtPosition(point, orientation)
         })
       }
       return
@@ -651,44 +658,7 @@ export class SelectionService extends BaseService implements Activatable {
       return
     }
 
-    /************************************************
-     * [macOS] the following code is only for macOS
-     *
-     * WARNING:
-     *   DO NOT MODIFY THESE CODES, UNLESS YOU REALLY KNOW WHAT YOU ARE DOING!!!!
-     *************************************************/
-
-    // [macOS] a hacky way
-    // when set `skipTransformProcessType: true`, if the selection is in self app, it will make the selection canceled after toolbar showing
-    // so we just don't set `skipTransformProcessType: true` when in self app
-    const isSelf = ['com.github.Electron', getApplicationId()].includes(programName)
-
-    if (!isSelf) {
-      // [macOS] an ugly hacky way
-      // `focusable: true` will make mainWindow disappeared when `setVisibleOnAllWorkspaces`
-      // so we set `focusable: true` before showing, and then set false after showing
-      this.toolbarWindow!.setFocusable(false)
-
-      // [macOS]
-      // force `setVisibleOnAllWorkspaces: true` to let toolbar show in all workspaces. And we MUST not set it to false again
-      // set `skipTransformProcessType: true` to avoid dock icon spinning when `setVisibleOnAllWorkspaces`
-      this.toolbarWindow!.setVisibleOnAllWorkspaces(true, {
-        visibleOnFullScreen: true,
-        skipTransformProcessType: true
-      })
-    }
-
-    // [macOS] MUST use `showInactive()` to prevent other windows bring to front together
-    // [Windows] is OK for both `show()` and `showInactive()` because of `focusable: false`
     this.toolbarWindow!.showInactive()
-
-    // [macOS] restore the focusable status
-    this.toolbarWindow!.setFocusable(true)
-
-    // Mouse-key hook start fires from window.on('show') in setupToolbarBehavior
-    // (showInactive also fires 'show').
-
-    return
   }
 
   /**
@@ -697,13 +667,7 @@ export class SelectionService extends BaseService implements Activatable {
   public hideToolbar(): void {
     if (!this.isToolbarAlive()) return
 
-    // Mouse-key hook stop is driven by window.on('hide') in setupToolbarBehavior,
-    // which covers this call site as well as the WM-driven blur → window.hide().
-    //
-    // On macOS, the toolbar's hide() call is wrapped by WindowManager's applyQuirks:
-    //   - macRestoreFocusOnHide guards focus (setFocusable(false) on all visible windows, restored after 50ms)
-    //   - macClearHoverOnHide sends a synthetic mouseMove(-1,-1) to clear any residual hover state
-    // so this call site remains a plain .hide() on every platform.
+    // The hide listener releases the mouse-key hook; WindowManager clears stale hover state.
     this.toolbarWindow!.hide()
   }
 
@@ -1046,7 +1010,7 @@ export class SelectionService extends BaseService implements Activatable {
     }
 
     // [macOS] isFullscreen is only available on macOS
-    this.showToolbarAtPosition(refPoint, refOrientation, selectionData.programName)
+    this.showToolbarAtPosition(refPoint, refOrientation)
     if (this.toolbarWindowId) {
       application.get('IpcApiService').send(this.toolbarWindowId, 'selection.text_selected', selectionData)
     }
@@ -1389,10 +1353,20 @@ export class SelectionService extends BaseService implements Activatable {
     wm.suspendPool(WindowType.SelectionAgent)
   }
 
+  public closeActionWindows(): void {
+    const wm = application.get('WindowManager')
+    for (const [id, session] of this.actionWindows) {
+      if (!session.ready) wm.close(id)
+    }
+    this.actionWindows.clear()
+    application
+      .get('IpcApiService')
+      .broadcastToType(WindowType.SelectionAction, 'selection.close_action_window', undefined)
+  }
+
   /**
    * Process action item
    * @param actionItem Action item to process
-   * @param isFullScreen [macOS] only macOS has the available isFullscreen mode
    */
   public processAction(actionItem: SelectionAction, isFullScreen: boolean = false): void {
     if (isAgentSelectionAction(actionItem)) {
@@ -1404,17 +1378,10 @@ export class SelectionService extends BaseService implements Activatable {
     }
 
     const wm = application.get('WindowManager')
-
-    // open({ initData }) atomically stores the action payload and, for the
-    // pool-recycle path, emits window.reused with the same payload so
-    // the renderer can update in-place. For recycled windows the renderer has
-    // been mounted and its listener registered since warmup, so the DOM is
-    // ready on the next tick. For fresh windows the renderer mounts,
-    // `useWindowInitData` pulls the payload via `getInitData`, and React
-    // paints before the user notices. This mirrors the behavior of the
-    // pre-WindowManager SelectionService: push data, then show immediately.
+    const requestId = randomUUID()
+    const data: SelectionActionWindowData = { ...actionItem, requestId, sessionId: requestId }
     const windowId = wm.open(WindowType.SelectionAction, {
-      initData: { ...actionItem, sessionId: randomUUID() } satisfies SelectionActionSession,
+      initData: data,
       options: {
         width: this.isRemeberWinSize ? this.lastActionWindowSize.width : this.ACTION_WINDOW_WIDTH,
         height: this.isRemeberWinSize ? this.lastActionWindowSize.height : this.ACTION_WINDOW_HEIGHT
@@ -1427,16 +1394,83 @@ export class SelectionService extends BaseService implements Activatable {
       return
     }
 
-    this.showActionWindow(actionWindow, isFullScreen)
+    this.actionWindows.set(windowId, {
+      data,
+      pinned: application.get('PreferenceService').get('feature.selection.auto_pin'),
+      ready: false
+    })
+    this.updateActionWindowLevels()
+    this.positionActionWindow(actionWindow)
+  }
+
+  public markActionWindowReady(windowId: string, requestId: string): void {
+    const session = this.actionWindows.get(windowId)
+    if (!session || session.ready || session.data.requestId !== requestId) return
+    const wm = application.get('WindowManager')
+    if (wm.getInitData(windowId) !== session.data) {
+      this.actionWindows.delete(windowId)
+      return
+    }
+    const window = wm.getWindow(windowId)
+    if (!window) return
+    session.ready = true
+    this.updateActionWindowLevels()
+    if (isMac) this.getNativePanel().moveToActiveSpace(window.getNativeWindowHandle())
+    window.show()
+    if (isMac) window.showInactive()
+  }
+
+  public setActionWindowPinned(windowId: string, pinned: boolean): void {
+    const session = this.actionWindows.get(windowId)
+    if (!session) return
+    session.pinned = pinned
+    this.updateActionWindowLevels()
+  }
+
+  private observeQuickAssistant(window: BrowserWindow): void {
+    this.quickAssistantCleanup?.()
+    const update = () => this.updateActionWindowLevels()
+    const closed = () => {
+      this.quickAssistantCleanup?.()
+      update()
+    }
+    window.on('show', update)
+    window.on('hide', update)
+    window.on('minimize', update)
+    window.on('restore', update)
+    window.on('closed', closed)
+    this.quickAssistantCleanup = () => {
+      window.removeListener('show', update)
+      window.removeListener('hide', update)
+      window.removeListener('minimize', update)
+      window.removeListener('restore', update)
+      window.removeListener('closed', closed)
+      this.quickAssistantCleanup = null
+    }
+  }
+
+  private updateActionWindowLevels(): void {
+    const wm = application.get('WindowManager')
+    const quickVisible = wm
+      .getWindowsByType(WindowType.QuickAssistant)
+      .some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized())
+    for (const [id, session] of this.actionWindows) {
+      const window = wm.getWindow(id)
+      if (quickVisible && isMac) {
+        // Quick reasserts its floating level after show; results must stay above it.
+        window?.setAlwaysOnTop(true, 'floating', 1)
+      } else {
+        wm.behavior.setAlwaysOnTop(id, session.pinned || quickVisible)
+      }
+    }
   }
 
   /**
-   * Show action window with proper positioning relative to toolbar
+   * Position the action window before its renderer becomes ready.
    * Ensures window stays within screen boundaries
-   * @param actionWindow Window to position and show
-   * @param isFullScreen [macOS] only macOS has the available isFullscreen mode
+   * @param actionWindow Window to position
    */
-  private showActionWindow(actionWindow: BrowserWindow, isFullScreen: boolean = false): void {
+  private positionActionWindow(actionWindow: BrowserWindow): void {
     let actionWindowWidth = this.ACTION_WINDOW_WIDTH
     let actionWindowHeight = this.ACTION_WINDOW_HEIGHT
 
@@ -1504,52 +1538,6 @@ export class SelectionService extends BaseService implements Activatable {
         y: posY
       })
     }
-
-    if (!isMac) {
-      actionWindow.show()
-      return
-    }
-
-    /************************************************
-     * [macOS] the following code is only for macOS
-     *
-     * WARNING:
-     *   DO NOT MODIFY THESE CODES, UNLESS YOU REALLY KNOW WHAT YOU ARE DOING!!!!
-     *************************************************/
-
-    // act normally when the app is not in fullscreen mode
-    if (!isFullScreen) {
-      // A pooled panel can be left at normal level by the renderer's unpin request, and an inactive
-      // app's normal-level panel can stay behind the active app's windows (#24622).
-      const pinned = actionWindow.isAlwaysOnTop()
-      actionWindow.setAlwaysOnTop(true)
-      // Move before showing: a recycled panel may still belong to another Space.
-      this.getNativePanel().moveToActiveSpace(actionWindow.getNativeWindowHandle())
-      actionWindow.show()
-      if (!pinned) actionWindow.setAlwaysOnTop(false)
-      return
-    }
-
-    // setFocusable(false) to prevent the action window hide when blur (if auto hide on blur is enabled)
-    actionWindow.setFocusable(false)
-    // No explicit level: Electron defaults to 'floating' on macOS, and
-    // SelectionAction's registry intentionally declares no alwaysOnTop.level
-    // (the pin toggle and this show sequence use the same default path).
-    actionWindow.setAlwaysOnTop(true)
-
-    this.getNativePanel().moveToActiveSpace(actionWindow.getNativeWindowHandle())
-    actionWindow.showInactive()
-
-    // unset everything
-    setTimeout(() => {
-      if (actionWindow.isDestroyed()) return
-      actionWindow.setAlwaysOnTop(false)
-
-      actionWindow.setFocusable(true)
-
-      // regain the focus when all the works done
-      actionWindow.focus()
-    }, 50)
   }
 
   /**

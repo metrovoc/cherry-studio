@@ -6,8 +6,11 @@ import {
   SelectionAgentSummarySchema,
   SelectionAgentWindowLayoutSchema
 } from '@shared/types/selection'
+import type { SelectionActionSession } from '@shared/types/selection'
 
 import { defineRoute } from '../define'
+
+export type SelectionActionWindowData = SelectionActionSession & { requestId: string }
 
 /**
  * Selection-feature IPC schemas — the first domain migrated onto IpcApi.
@@ -31,6 +34,7 @@ const linuxEnvInfoSchema = z.object({
 
 // ── Request: renderer→main calls (zod values, always parsed) ──
 export const selectionRequestSchemas = {
+  'selection.close_action_windows': defineRoute({ input: z.void(), output: z.void() }),
   'selection.hide_toolbar': defineRoute({ input: z.void(), output: z.void() }),
   'selection.write_to_clipboard': defineRoute({ input: z.string(), output: z.boolean() }),
   'selection.determine_toolbar_size': defineRoute({
@@ -57,12 +61,14 @@ export const selectionRequestSchemas = {
   }),
   'selection.restore_agent_window': defineRoute({ input: z.string(), output: z.void() }),
   'selection.close_agent_window': defineRoute({ input: z.string(), output: z.void() }),
+  'selection.action_window_ready': defineRoute({ input: z.object({ requestId: z.string() }), output: z.void() }),
   'selection.get_linux_env_info': defineRoute({ input: z.void(), output: linuxEnvInfoSchema })
 }
 
 // ── Event: main→renderer pushes (pure types, never parsed) ──
 export type SelectionEventSchemas = {
   'selection.action_dismissed': { sessionId: string }
+  'selection.close_action_window': void
   'selection.text_selected': TextSelectionData
   'selection.toolbar_visibility_change': boolean
 }

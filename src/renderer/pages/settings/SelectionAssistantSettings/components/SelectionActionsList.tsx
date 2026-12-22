@@ -6,7 +6,6 @@ import SelectionToolbarView from '@renderer/components/selection/SelectionToolba
 import { SettingDivider, SettingGroup } from '@renderer/components/SettingsPrimitives'
 import { useExitPresence } from '@renderer/hooks/useExitPresence'
 import { useTheme } from '@renderer/hooks/useTheme'
-import { settingsFlatDividerClassName, settingsFlatGroupClassName } from '@renderer/pages/settings/settingsStyles'
 import { DefaultPreferences } from '@shared/data/preference/preferenceSchemas'
 import type { SelectionActionItem } from '@shared/data/preference/preferenceTypes'
 import {
@@ -32,12 +31,12 @@ import SettingsActionsListHeader from './SettingsActionsListHeader'
 interface SelectionActionsListProps {
   actionItems: SelectionAction[] // List of all available actions
   setActionItems: (items: SelectionActionItem[]) => void // Function to update action items
-  disabled: boolean
+  showToolbarLogo: boolean
 }
 
 const getActionRowId = (row: ActionRow) => (row === ACTIONS_DIVIDER ? ACTIONS_DIVIDER : row.id)
 
-const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setActionItems, disabled }) => {
+const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setActionItems, showToolbarLogo }) => {
   const {
     enabledItems,
     customItemsCount,
@@ -67,58 +66,57 @@ const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setA
   const [isCompact] = usePreference('feature.selection.compact')
   const userModal = useExitPresence(isUserModalOpen ? true : null)
 
-  if (!disabled && actionItems.length === 0) {
+  if (actionItems.length === 0) {
     setActionItems(DefaultPreferences.default['feature.selection.action_items'])
   }
 
   return (
-    <SettingGroup theme={theme} variant="plain" className={settingsFlatGroupClassName}>
-      <fieldset disabled={disabled} className="min-w-0 disabled:opacity-60">
-        <SettingsActionsListHeader
-          customItemsCount={customItemsCount}
-          maxCustomItems={MAX_CUSTOM_ITEMS}
-          onReset={handleReset}
-          onAdd={handleAddNewAction}
+    <SettingGroup theme={theme}>
+      <SettingsActionsListHeader
+        customItemsCount={customItemsCount}
+        maxCustomItems={MAX_CUSTOM_ITEMS}
+        onReset={handleReset}
+        onAdd={handleAddNewAction}
+      />
+
+      <SettingDivider />
+
+      <SelectionActionModelSettings />
+
+      <div className="my-6 flex items-center justify-center">
+        <SelectionToolbarView
+          actionItems={actionItems.filter((item) => item.enabled)}
+          isCompact={isCompact}
+          handleAction={() => {}}
+          copyIconStatus="normal"
+          copyIconAnimation="none"
+          showLogo={showToolbarLogo}
         />
-        <SettingDivider className={settingsFlatDividerClassName} />
-        <SelectionActionModelSettings />
-        {!disabled && (
-          <div className="flex min-h-16 items-center justify-center py-2">
-            <SelectionToolbarView
-              actionItems={actionItems.filter((item) => item.enabled)}
-              isCompact={isCompact}
-              handleAction={() => {}}
-              copyIconStatus="normal"
-              copyIconAnimation="none"
+      </div>
+
+      <ReorderableList
+        items={actionRows}
+        getId={getActionRowId}
+        onReorder={handleReorderRows}
+        isItemDragDisabled={(row) => row === ACTIONS_DIVIDER || (row.enabled && enabledItems.length === 1)}
+        gap={8}
+        itemStyle={{ cursor: 'default' }}
+        className="mb-4"
+        renderItem={(row) =>
+          row === ACTIONS_DIVIDER ? (
+            <ActionsListDivider enabledCount={enabledItems.length} maxEnabled={MAX_ENABLED_ITEMS} />
+          ) : (
+            <ActionsListItem
+              item={row}
+              dragDisabled={row.enabled && enabledItems.length === 1}
+              onEdit={handleEditActionItem}
+              onDelete={handleDeleteActionItem}
+              getSearchEngineInfo={getSearchEngineInfo}
+              getAgentInfo={getAgentInfo}
             />
-          </div>
-        )}
-        <ReorderableList
-          items={actionRows}
-          getId={getActionRowId}
-          onReorder={handleReorderRows}
-          isItemDragDisabled={(row) =>
-            disabled || row === ACTIONS_DIVIDER || (row.enabled && enabledItems.length === 1)
-          }
-          gap={0}
-          // The row wrapper is the keyboard drag stop; the radius keeps its focus halo from being square.
-          itemStyle={{ cursor: 'default', borderRadius: 'var(--radius-md)' }}
-          renderItem={(row) =>
-            row === ACTIONS_DIVIDER ? (
-              <ActionsListDivider enabledCount={enabledItems.length} maxEnabled={MAX_ENABLED_ITEMS} />
-            ) : (
-              <ActionsListItem
-                item={row}
-                dragDisabled={disabled || (row.enabled && enabledItems.length === 1)}
-                onEdit={handleEditActionItem}
-                onDelete={handleDeleteActionItem}
-                getSearchEngineInfo={getSearchEngineInfo}
-                getAgentInfo={getAgentInfo}
-              />
-            )
-          }
-        />
-      </fieldset>
+          )
+        }
+      />
 
       {userModal.isPresent && (
         <SelectionActionUserModal

@@ -128,13 +128,16 @@ export const REASONING_FAMILY_RULES: readonly ReasoningFamilyRule[] = [
   },
   { pattern: 'claude-3-7-sonnet|claude-3\\.7-sonnet' },
   { pattern: 'claude-(?:sonnet|opus|haiku)-4' },
+  // arceeai
+  { pattern: '^trinity-large$' },
   // baichuan
   { pattern: 'baichuan-m2$', budget: { min: 0, max: 30000 }, template: true },
   { pattern: 'baichuan-m3$', budget: { min: 0, max: 30000 }, template: true },
   { pattern: '^baichuan-m[23]$' },
   // bailing
   { pattern: 'ring-(?:1t|mini|flash)' },
-  { pattern: '^ling-3[.-]0-flash' },
+  { pattern: '^ling-3[.-][01]-flash' },
+  { pattern: '^inkling' },
   // bytedance
   {
     pattern: 'doubao-seed-1-6-(?:lite-)?251015|doubao-seed-2[.-]\\d|doubao-seed-1[.-]8',
@@ -232,6 +235,7 @@ export const REASONING_FAMILY_RULES: readonly ReasoningFamilyRule[] = [
   { pattern: '^mistral-(?:small|medium)(?!.*instruct)' },
   // moonshot
   { pattern: '^kimi-k3[.-]1-pro(?:-highspeed)?$', effort: ['low', 'high', 'max'], toggle: false },
+  { pattern: '^kimi-k2$', toggle: false, template: true },
   { pattern: '^kimi-k2[.-]7-code', toggle: false },
   { pattern: '^kimi-k2[.-]8-preview$', effort: ['low', 'high', 'max'] },
   { pattern: '^kimi-k3$', effort: ['low', 'high', 'max'], toggle: true },
@@ -266,6 +270,7 @@ export const REASONING_FAMILY_RULES: readonly ReasoningFamilyRule[] = [
   { pattern: 'gpt-oss' },
   { pattern: '^(?!.*chat).*gpt-5' },
   { pattern: '^gpt-realtime-2' },
+  { pattern: '^gpt-daybreak-(?:blue|red)-latest$' },
   // perplexity
   { pattern: '^sonar-reasoning|^sonar-deep-research', effort: ['low', 'medium', 'high'] },
   { pattern: 'sonar-deep-research' },
@@ -292,9 +297,12 @@ export const REASONING_FAMILY_RULES: readonly ReasoningFamilyRule[] = [
   // upstage
   { pattern: '^solar-pro-?[2-9]' },
   // vercel
+  { pattern: '^arrow-2(?:-telos)?$' },
   { pattern: '^muse-spark' },
   { pattern: '^interfaze' },
+  { pattern: '^(?:ember-1|fugu-ultra|namazu|pixel-canary)$' },
   { pattern: '^laguna-s' },
+  { pattern: '^fugu-(?:max|ultra-v2)', effort: ['high', 'xhigh', 'max'] },
   // xai
   { pattern: '^grok-4\\.3(?!.*non-reasoning)', effort: ['none', 'low', 'medium', 'high'] },
   { pattern: '^grok-4[.-][67](?!.*non-reasoning)', effort: ['low', 'medium', 'high', 'xhigh'] },

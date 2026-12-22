@@ -1,6 +1,14 @@
 import { EventEmitter } from 'events'
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const platform = vi.hoisted(() => ({ mac: process.platform === 'darwin' }))
+vi.mock(import('@main/core/platform'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  get isMac() {
+    return platform.mac
+  }
+}))
 
 vi.mock('@logger', () => ({
   loggerService: {
@@ -20,11 +28,14 @@ vi.mock('@data/PreferenceService', async () => {
 const {
   windowServiceMock,
   windowManagerMock,
-  ipcApiServiceMock,
   selectionServiceMock,
   quickAssistantServiceMock,
   commandServiceMock,
-  globalShortcutMock
+  globalShortcutMock,
+  appMock,
+  powerServiceMock,
+  ipcApiMock,
+  systemPreferencesMock
 } = vi.hoisted(() => ({
   windowServiceMock: {
     onMainWindowCreated: vi.fn(),
@@ -32,10 +43,12 @@ const {
     toggleMainWindow: vi.fn()
   },
   windowManagerMock: {
-    open: vi.fn()
-  },
-  ipcApiServiceMock: {
-    broadcastToType: vi.fn()
+    open: vi.fn(),
+    broadcastToType: vi.fn(),
+    onWindowCreatedByType: vi.fn(),
+    getWindowInfosByType: vi.fn<
+      (type: WindowType) => Array<{ id: string; type: WindowType; isVisible: boolean; isFocused: boolean }>
+    >(() => [])
   },
   selectionServiceMock: {
     toggleEnabled: vi.fn(),
@@ -49,7 +62,18 @@ const {
   },
   globalShortcutMock: {
     register: vi.fn(),
-    unregister: vi.fn()
+    unregister: vi.fn(),
+    isRegistered: vi.fn()
+  },
+  appMock: {
+    on: vi.fn(),
+    removeListener: vi.fn()
+  },
+  ipcApiMock: { send: vi.fn(), broadcastToType: vi.fn() },
+  systemPreferencesMock: { subscribeLocalNotification: vi.fn(), unsubscribeLocalNotification: vi.fn() },
+  powerServiceMock: {
+    onResume: vi.fn(),
+    onUnlockScreen: vi.fn()
   }
 }))
 
@@ -58,10 +82,11 @@ vi.mock('@application', async () => {
   return mockApplicationFactory({
     MainWindowService: windowServiceMock,
     WindowManager: windowManagerMock,
-    IpcApiService: ipcApiServiceMock,
     SelectionService: selectionServiceMock,
     QuickAssistantService: quickAssistantServiceMock,
-    CommandService: commandServiceMock
+    CommandService: commandServiceMock,
+    PowerService: powerServiceMock,
+    IpcApiService: ipcApiMock
   } as any)
 })
 
@@ -85,12 +110,15 @@ vi.mock('@main/core/lifecycle', () => {
 })
 
 vi.mock('electron', () => ({
-  globalShortcut: globalShortcutMock
+  app: appMock,
+  globalShortcut: globalShortcutMock,
+  systemPreferences: systemPreferencesMock
 }))
 
 import { MockMainPreferenceServiceUtils } from '@test-mocks/main/PreferenceService'
 
 import { WindowType } from '@main/core/window/types'
+import { handleZoomFactor } from '@main/utils/zoom'
 
 import { ShortcutService } from '../ShortcutService'
 
@@ -158,10 +186,20 @@ describe('ShortcutService', () => {
   let service: ShortcutService
   let mainWindow: MockBrowserWindow
   let currentMainWindow: MockBrowserWindow
+  let mainWindowCreated: ((window: MockBrowserWindow) => void) | undefined
+  let quickAssistantWindowCreated: ((managed: { window: MockBrowserWindow }) => void) | undefined
+  let selectionActionWindowCreated: ((managed: { window: MockBrowserWindow }) => void) | undefined
+  let nativeAccelerators: Set<string>
+  let onPowerResume: (() => void) | undefined
+  let onUnlockScreen: (() => void) | undefined
 
   beforeEach(() => {
     vi.clearAllMocks()
     MockMainPreferenceServiceUtils.resetMocks()
+    nativeAccelerators = new Set()
+    windowManagerMock.getWindowInfosByType.mockReturnValue([])
+    onPowerResume = undefined
+    onUnlockScreen = undefined
 
     mainWindow = new MockBrowserWindow()
     currentMainWindow = mainWindow
@@ -169,13 +207,101 @@ describe('ShortcutService', () => {
     // Tests exercise the same path by firing the callback synchronously on subscribe.
     // Tests that simulate a service restart can reassign `currentMainWindow` before the second onInit.
     windowServiceMock.onMainWindowCreated.mockImplementation((callback: (window: MockBrowserWindow) => void) => {
+      mainWindowCreated = callback
       callback(currentMainWindow)
       return { dispose: vi.fn() }
     })
+    selectionActionWindowCreated = undefined
+    commandServiceMock.execute.mockReset()
+    quickAssistantWindowCreated = undefined
+    windowManagerMock.onWindowCreatedByType.mockImplementation(
+      (type: WindowType, callback: (managed: { window: MockBrowserWindow }) => void) => {
+        if (type === WindowType.QuickAssistant) quickAssistantWindowCreated = callback
+        if (type === WindowType.SelectionAction) selectionActionWindowCreated = callback
+        return { dispose: vi.fn() }
+      }
+    )
 
-    globalShortcutMock.register.mockReturnValue(true)
+    globalShortcutMock.register.mockImplementation((accelerator: string) => {
+      nativeAccelerators.add(accelerator)
+      return true
+    })
+    globalShortcutMock.unregister.mockImplementation((accelerator: string) => {
+      nativeAccelerators.delete(accelerator)
+    })
+    globalShortcutMock.isRegistered.mockImplementation((accelerator: string) => nativeAccelerators.has(accelerator))
+    powerServiceMock.onResume.mockImplementation((callback: () => void) => {
+      onPowerResume = callback
+      return { dispose: vi.fn() }
+    })
+    powerServiceMock.onUnlockScreen.mockImplementation((callback: () => void) => {
+      onUnlockScreen = callback
+      return { dispose: vi.fn() }
+    })
 
     service = new ShortcutService()
+  })
+
+  afterEach(async () => {
+    platform.mac = process.platform === 'darwin'
+    await (service as any).onStop()
+    for (const disposable of (service as any)._disposables) {
+      if (typeof disposable === 'function') disposable()
+      else disposable.dispose()
+    }
+  })
+
+  it('owns Command-Escape only while an assistant is the native key window', async () => {
+    platform.mac = true
+    await (service as any).onInit()
+    const focusChanged = systemPreferencesMock.subscribeLocalNotification.mock.calls.find(
+      ([name]) => name === 'NSWindowDidBecomeKeyNotification'
+    )![1]
+    const flushFocus = async () => {
+      focusChanged()
+      await new Promise(setImmediate)
+    }
+    await flushFocus()
+    expect(nativeAccelerators.has('Command+Escape')).toBe(false)
+
+    let focused: { id: string; type: WindowType; isVisible: boolean; isFocused: boolean } | null = {
+      id: 'selection',
+      type: WindowType.SelectionAction,
+      isVisible: true,
+      isFocused: true
+    }
+    windowManagerMock.getWindowInfosByType.mockImplementation((type) =>
+      focused && focused.type === type ? [focused] : []
+    )
+    await flushFocus()
+    expect(nativeAccelerators.has('Command+Escape')).toBe(true)
+    const dismiss = globalShortcutMock.register.mock.calls.find(([key]) => key === 'Command+Escape')![1]
+    dismiss()
+    expect(ipcApiMock.broadcastToType).toHaveBeenCalledWith(
+      WindowType.SelectionAction,
+      'selection.close_action_window',
+      undefined
+    )
+    expect(ipcApiMock.send).not.toHaveBeenCalled()
+
+    focused = { ...focused, id: 'quick', type: WindowType.QuickAssistant }
+    await flushFocus()
+    dismiss()
+    expect(ipcApiMock.send).toHaveBeenCalledWith('quick', 'quick_assistant.dismiss', undefined)
+
+    ipcApiMock.send.mockClear()
+    ipcApiMock.broadcastToType.mockClear()
+    focused = null
+    dismiss()
+    expect(ipcApiMock.send).not.toHaveBeenCalled()
+    expect(ipcApiMock.broadcastToType).not.toHaveBeenCalled()
+    await flushFocus()
+    expect(nativeAccelerators.has('Command+Escape')).toBe(false)
+
+    focused = { id: 'quick', type: WindowType.QuickAssistant, isVisible: true, isFocused: true }
+    await flushFocus()
+    await (service as any).onStop()
+    expect(nativeAccelerators.has('Command+Escape')).toBe(false)
   })
 
   it('registers only explicitly global shortcuts with Electron globalShortcut', async () => {
@@ -210,6 +336,71 @@ describe('ShortcutService', () => {
 
     expect(event.preventDefault).toHaveBeenCalledOnce()
     expect(commandServiceMock.execute).toHaveBeenCalledWith('app.zoom.in', mainWindow)
+  })
+
+  it('handles zoom-out from the quick assistant window', async () => {
+    await (service as any).onInit()
+    const quickAssistant = new MockBrowserWindow()
+    quickAssistantWindowCreated?.({ window: quickAssistant })
+
+    const event = { preventDefault: vi.fn() }
+    quickAssistant.emitWebContents('before-input-event', event, {
+      type: 'keyDown',
+      key: '-',
+      code: 'Minus',
+      control: process.platform !== 'darwin',
+      meta: process.platform === 'darwin',
+      alt: false,
+      shift: false,
+      isComposing: false
+    })
+
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(commandServiceMock.execute).toHaveBeenCalledWith('app.zoom.out', quickAssistant)
+  })
+
+  it('zooms selection action windows in, out and back to default across reuse', async () => {
+    await (service as any).onInit()
+    const window = new MockBrowserWindow()
+    let zoom = 1
+    Object.assign(window.webContents, {
+      setZoomFactor: (value: number) => {
+        zoom = value
+      }
+    })
+    commandServiceMock.execute.mockImplementation((command, target) => {
+      if (command === 'app.zoom.in') handleZoomFactor([target], 0.1)
+      if (command === 'app.zoom.out') handleZoomFactor([target], -0.1)
+      if (command === 'app.zoom.reset') handleZoomFactor([target], 0, true)
+    })
+    MockMainPreferenceServiceUtils.setPreferenceValue('app.zoom_factor', 1)
+    selectionActionWindowCreated?.({ window })
+
+    for (let use = 0; use < 2; use++) {
+      for (const [key, code, expected] of [
+        ['=', 'Equal', 1.1],
+        ['-', 'Minus', 1],
+        ['-', 'Minus', 0.9],
+        ['0', 'Digit0', 1]
+      ] as const) {
+        window.emitWebContents(
+          'before-input-event',
+          { preventDefault: vi.fn() },
+          {
+            type: 'keyDown',
+            key,
+            code,
+            control: process.platform !== 'darwin',
+            meta: process.platform === 'darwin',
+            alt: false,
+            shift: false,
+            isComposing: false
+          }
+        )
+        expect(zoom).toBe(expected)
+        expect(MockMainPreferenceServiceUtils.getPreferenceValue('app.zoom_factor')).toBe(expected)
+      }
+    }
   })
 
   it.each([
@@ -305,6 +496,42 @@ describe('ShortcutService', () => {
     expect(commandServiceMock.execute).toHaveBeenCalledWith('app.window.show', mainWindow)
   })
 
+  it('restores a native shortcut registration lost while the app was inactive', async () => {
+    MockMainPreferenceServiceUtils.setPreferenceValue('shortcut.quick_assistant.toggle', {
+      binding: ['CommandOrControl', 'E'],
+      enabled: true
+    })
+    MockMainPreferenceServiceUtils.setPreferenceValue('feature.quick_assistant.enabled', true)
+    await (service as any).onInit()
+
+    nativeAccelerators.delete('CommandOrControl+E')
+    globalShortcutMock.register.mockClear()
+
+    const onActivate = appMock.on.mock.calls.find(([event]) => event === 'activate')?.[1] as (() => void) | undefined
+    onActivate?.()
+
+    expect(globalShortcutMock.register).toHaveBeenCalledWith('CommandOrControl+E', expect.any(Function))
+    expect(globalShortcutMock.isRegistered).toHaveBeenCalledWith('CommandOrControl+E')
+  })
+
+  it.each([
+    ['power resume', () => onPowerResume?.()],
+    ['screen unlock', () => onUnlockScreen?.()]
+  ])('reconciles native shortcut registrations after %s', async (_event, emitEvent) => {
+    MockMainPreferenceServiceUtils.setPreferenceValue('shortcut.quick_assistant.toggle', {
+      binding: ['CommandOrControl', 'E'],
+      enabled: true
+    })
+    MockMainPreferenceServiceUtils.setPreferenceValue('feature.quick_assistant.enabled', true)
+    await (service as any).onInit()
+
+    nativeAccelerators.delete('CommandOrControl+E')
+    globalShortcutMock.register.mockClear()
+    emitEvent()
+
+    expect(globalShortcutMock.register).toHaveBeenCalledWith('CommandOrControl+E', expect.any(Function))
+  })
+
   it('executes the settings command through CommandService', async () => {
     await (service as any).onInit()
 
@@ -392,7 +619,7 @@ describe('ShortcutService', () => {
     globalShortcutMock.register.mockClear()
     globalShortcutMock.unregister.mockClear()
 
-    ;(service as any).registerForWindow(nextWindow)
+    mainWindowCreated?.(nextWindow)
 
     expect(globalShortcutMock.unregister).toHaveBeenCalledWith('CommandOrControl+M')
 
@@ -428,7 +655,7 @@ describe('ShortcutService', () => {
 
     await (service as any).onInit()
 
-    expect(ipcApiServiceMock.broadcastToType).toHaveBeenCalledWith(WindowType.Main, 'shortcut.registration_conflict', {
+    expect(ipcApiMock.broadcastToType).toHaveBeenCalledWith(WindowType.Main, 'shortcut.registration_conflict', {
       key: 'shortcut.app.window.show',
       accelerator: 'CommandOrControl+0',
       hasConflict: true
@@ -443,11 +670,11 @@ describe('ShortcutService', () => {
     globalShortcutMock.register.mockImplementation((accelerator: string) => accelerator !== 'CommandOrControl+0')
 
     await (service as any).onInit()
-    ipcApiServiceMock.broadcastToType.mockClear()
+    ipcApiMock.broadcastToType.mockClear()
 
     ;(service as any).reregisterShortcuts()
 
-    expect(ipcApiServiceMock.broadcastToType).not.toHaveBeenCalledWith(
+    expect(ipcApiMock.broadcastToType).not.toHaveBeenCalledWith(
       WindowType.Main,
       'shortcut.registration_conflict',
       expect.objectContaining({
@@ -455,5 +682,28 @@ describe('ShortcutService', () => {
         hasConflict: true
       })
     )
+  })
+
+  it('clears a shortcut conflict when activation reconciliation succeeds', async () => {
+    MockMainPreferenceServiceUtils.setPreferenceValue('shortcut.app.window.show', {
+      binding: ['CommandOrControl', '0'],
+      enabled: true
+    })
+    globalShortcutMock.register.mockReturnValue(false)
+    await (service as any).onInit()
+
+    ipcApiMock.broadcastToType.mockClear()
+    globalShortcutMock.register.mockImplementation((accelerator: string) => {
+      nativeAccelerators.add(accelerator)
+      return true
+    })
+
+    const onActivate = appMock.on.mock.calls.find(([event]) => event === 'activate')?.[1] as (() => void) | undefined
+    onActivate?.()
+
+    expect(ipcApiMock.broadcastToType).toHaveBeenCalledWith(WindowType.Main, 'shortcut.registration_conflict', {
+      key: 'shortcut.app.window.show',
+      hasConflict: false
+    })
   })
 })

@@ -3,7 +3,7 @@ import Minus from 'lucide-react/dist/esm/icons/minus'
 import Pin from 'lucide-react/dist/esm/icons/pin'
 import X from 'lucide-react/dist/esm/icons/x'
 import type { ComponentProps, FC } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Slider, Tooltip } from '@cherrystudio/ui'
@@ -14,7 +14,8 @@ import { useWindowInitData } from '@renderer/hooks/useWindowInitData'
 import { ipcApi } from '@renderer/ipc'
 import { isMac } from '@renderer/utils/platform'
 import { cn } from '@renderer/utils/style'
-import { SELECTION_BUILTIN_ACTION_ID, type SelectionActionSession } from '@shared/types/selection'
+import type { SelectionActionWindowData } from '@shared/ipc/schemas/selection'
+import { SELECTION_BUILTIN_ACTION_ID } from '@shared/types/selection'
 
 import ActionGeneral from './components/ActionGeneral'
 import ActionTranslate from './components/ActionTranslate'
@@ -28,7 +29,7 @@ import ActionTranslate from './components/ActionTranslate'
  * `useEffect([action])` inside the content component.
  */
 const ActionWindow: FC = () => {
-  const action = useWindowInitData<SelectionActionSession>()
+  const action = useWindowInitData<SelectionActionWindowData>()
   if (!action) return null
   return <SelectionActionContent action={action} />
 }
@@ -41,7 +42,7 @@ const ActionWindow: FC = () => {
  * slider, scroll) so old state doesn't bleed into the new session, even when
  * the next action happens to be the same type as the previous one.
  */
-const SelectionActionContent: FC<{ action: SelectionActionSession }> = ({ action }) => {
+const SelectionActionContent: FC<{ action: SelectionActionWindowData }> = ({ action }) => {
   const { t } = useTranslation()
 
   const [isAutoClose] = usePreference('feature.selection.auto_close')
@@ -49,6 +50,7 @@ const SelectionActionContent: FC<{ action: SelectionActionSession }> = ({ action
   const [actionWindowOpacity] = usePreference('feature.selection.action_window_opacity')
 
   const [isPinned, setIsPinned] = useState(isAutoPin)
+  const previousAutoPin = useRef(isAutoPin)
   const [isWindowFocus, setIsWindowFocus] = useState(true)
 
   const [showOpacitySlider, setShowOpacitySlider] = useState(false)
@@ -66,7 +68,15 @@ const SelectionActionContent: FC<{ action: SelectionActionSession }> = ({ action
   }
 
   const shouldCloseWhenBlur = useRef(false)
+  const titleBarRef = useRef<HTMLDivElement>(null)
   const contentElementRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    // Chromium publishes app-region geometry during layout, including for hidden pooled windows.
+    titleBarRef.current?.getBoundingClientRect()
+    void ipcApi.request('selection.action_window_ready', { requestId: action.requestId })
+  }, [action.requestId])
+
   useEffect(() => {
     window.addEventListener('focus', handleWindowFocus)
     window.addEventListener('blur', handleWindowBlur)
@@ -87,7 +97,6 @@ const SelectionActionContent: FC<{ action: SelectionActionSession }> = ({ action
   // would leak stale pin/opacity/slider/scroll state across same-type reuses.
   useEffect(() => {
     setIsPinned(isAutoPin)
-    void ipcApi.request('selection.pin_action_window', isAutoPin)
     setOpacity(actionWindowOpacity)
     setShowOpacitySlider(false)
     contentElementRef.current?.scrollTo({ top: 0 })
@@ -97,12 +106,10 @@ const SelectionActionContent: FC<{ action: SelectionActionSession }> = ({ action
   }, [action])
 
   useEffect(() => {
-    if (isAutoPin) {
-      void ipcApi.request('selection.pin_action_window', true)
-      setIsPinned(true)
-    } else {
-      void ipcApi.request('selection.pin_action_window', false)
-      setIsPinned(false)
+    if (previousAutoPin.current !== isAutoPin) {
+      previousAutoPin.current = isAutoPin
+      void ipcApi.request('selection.pin_action_window', isAutoPin)
+      setIsPinned(isAutoPin)
     }
   }, [isAutoPin])
 
@@ -160,8 +167,9 @@ const SelectionActionContent: FC<{ action: SelectionActionSession }> = ({ action
       className="relative m-0.5 flex h-[calc(100%-6px)] w-[calc(100%-6px)] flex-col overflow-hidden rounded-lg border border-border bg-popover shadow-[0_0_2px_var(--border)]"
       style={{ opacity: opacity / 100 }}>
       <div
+        ref={titleBarRef}
         className={cn(
-          'flex h-8 flex-row items-center px-2 transition-colors duration-300 [-webkit-app-region:drag]',
+          'flex h-8 shrink-0 flex-row items-center px-2 transition-colors duration-300 [-webkit-app-region:drag]',
           isWindowFocus ? 'bg-muted' : 'bg-secondary'
         )}
         style={isMac ? { paddingLeft: '78px' } : {}}>

@@ -1,5 +1,5 @@
 import type { BrowserWindow, WebContents } from 'electron'
-import { globalShortcut } from 'electron'
+import { app, globalShortcut, systemPreferences } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
@@ -66,7 +66,7 @@ const toContextValue = (value: unknown): ContextValue => {
 
 @Injectable('ShortcutService')
 @ServicePhase(Phase.WhenReady)
-@DependsOn(['MainWindowService', 'CommandService'])
+@DependsOn(['MainWindowService', 'CommandService', 'WindowManager', 'PowerService'])
 export class ShortcutService extends BaseService {
   private mainWindow: BrowserWindow | null = null
   private handlers = new Map<CommandId, ShortcutHandler>()
@@ -75,9 +75,23 @@ export class ShortcutService extends BaseService {
   private conflictedKeys = new Set<CommandShortcutPreferenceKey<CommandId>>()
   private registeredAccelerators = new Map<string, RegisteredShortcut>()
 
+  private assistantDismissRegistered = false
+  private assistantFocusCheck: ReturnType<typeof setImmediate> | null = null
+
   protected async onInit() {
+    if (isMac) {
+      for (const name of ['NSWindowDidBecomeKeyNotification', 'NSWindowDidResignKeyNotification']) {
+        const subscription = systemPreferences.subscribeLocalNotification(name, () =>
+          this.scheduleAssistantFocusCheck()
+        )
+        this.registerDisposable(() => systemPreferences.unsubscribeLocalNotification(subscription))
+      }
+      this.registerDisposable(() => this.releaseAssistantDismissShortcut())
+      this.scheduleAssistantFocusCheck()
+    }
     this.registerBuiltInHandlers()
     this.subscribeToPreferenceChanges()
+    this.subscribeToLifecycleReconciliation()
     this.registerDisposable(() => {
       for (const cleanup of [...this.guestInputCleanups.values()]) {
         cleanup()
@@ -85,12 +99,68 @@ export class ShortcutService extends BaseService {
     })
 
     const windowService = application.get('MainWindowService')
-    this.registerDisposable(windowService.onMainWindowCreated((window) => this.registerForWindow(window)))
+    this.registerDisposable(windowService.onMainWindowCreated((window) => this.registerForMainWindow(window)))
+
+    const windowManager = application.get('WindowManager')
+    for (const type of [WindowType.QuickAssistant, WindowType.SelectionAction]) {
+      this.registerDisposable(
+        windowManager.onWindowCreatedByType(type, ({ window }) => this.registerWindowInput(window))
+      )
+    }
   }
 
   protected async onStop() {
+    this.releaseAssistantDismissShortcut()
     this.unregisterAll()
     this.resetRuntimeState()
+  }
+
+  private getFocusedAssistantWindow() {
+    const wm = application.get('WindowManager')
+    return [WindowType.QuickAssistant, WindowType.SelectionAction]
+      .flatMap((type) => wm.getWindowInfosByType(type))
+      .find((window) => window.isVisible && window.isFocused)
+  }
+
+  private scheduleAssistantFocusCheck(): void {
+    if (this.assistantFocusCheck) clearImmediate(this.assistantFocusCheck)
+    // Cocoa resigns the old key window before assigning its replacement.
+    this.assistantFocusCheck = setImmediate(() => {
+      this.assistantFocusCheck = null
+      this.reconcileAssistantDismissShortcut()
+    })
+  }
+
+  private reconcileAssistantDismissShortcut(): void {
+    if (!this.getFocusedAssistantWindow()) {
+      this.releaseAssistantDismissShortcut()
+      return
+    }
+    if (this.assistantDismissRegistered) return
+
+    // Nonactivating macOS panels do not receive native Command-Escape key events.
+    this.assistantDismissRegistered = globalShortcut.register('Command+Escape', () => {
+      const window = this.getFocusedAssistantWindow()
+      if (!window) return
+      const ipc = application.get('IpcApiService')
+      if (window.type === WindowType.SelectionAction) {
+        ipc.broadcastToType(WindowType.SelectionAction, 'selection.close_action_window', undefined)
+      } else {
+        ipc.send(window.id, 'quick_assistant.dismiss', undefined)
+      }
+    })
+    if (!this.assistantDismissRegistered) logger.warn('Failed to register assistant dismissal shortcut')
+  }
+
+  private releaseAssistantDismissShortcut(): void {
+    if (this.assistantFocusCheck) {
+      clearImmediate(this.assistantFocusCheck)
+      this.assistantFocusCheck = null
+    }
+    if (this.assistantDismissRegistered) {
+      globalShortcut.unregister('Command+Escape')
+      this.assistantDismissRegistered = false
+    }
   }
 
   private registerBuiltInHandlers(): void {
@@ -122,9 +192,29 @@ export class ShortcutService extends BaseService {
     }
   }
 
-  private registerForWindow(window: BrowserWindow): void {
-    this.mainWindow = window
+  private subscribeToLifecycleReconciliation(): void {
+    const reconcile = () => {
+      this.reregisterShortcuts()
+      if (isMac) this.scheduleAssistantFocusCheck()
+    }
+    app.on('activate', reconcile)
+    this.registerDisposable(() => app.removeListener('activate', reconcile))
 
+    const powerService = application.get('PowerService')
+    this.registerDisposable(powerService.onResume(reconcile))
+    this.registerDisposable(powerService.onUnlockScreen(reconcile))
+  }
+
+  private registerForMainWindow(window: BrowserWindow): void {
+    this.mainWindow = window
+    this.registerWindowInput(window)
+
+    if (!window.isDestroyed()) {
+      this.registerGlobalShortcuts(window)
+    }
+  }
+
+  private registerWindowInput(window: BrowserWindow): void {
     if (!this.registeredWindows.has(window)) {
       this.registeredWindows.add(window)
 
@@ -189,10 +279,6 @@ export class ShortcutService extends BaseService {
       this.registerDisposable(() => webContents.off('did-attach-webview', onDidAttachWebview))
       this.registerDisposable(() => window.off('closed', onClosed))
     }
-
-    if (!window.isDestroyed()) {
-      this.registerGlobalShortcuts(window)
-    }
   }
 
   private registerGlobalShortcuts(window: BrowserWindow): void {
@@ -251,9 +337,12 @@ export class ShortcutService extends BaseService {
     // Unregister shortcuts that are no longer needed or have a different handler
     for (const [accelerator, previous] of this.registeredAccelerators) {
       const entry = desired.get(accelerator)
-      if (!entry || entry.handler !== previous.handler || entry.window !== previous.window) {
+      const isRegistered = globalShortcut.isRegistered(accelerator)
+      if (!entry || entry.handler !== previous.handler || entry.window !== previous.window || !isRegistered) {
         try {
-          globalShortcut.unregister(accelerator)
+          if (isRegistered) {
+            globalShortcut.unregister(accelerator)
+          }
         } catch (error) {
           logger.debug(`Failed to unregister shortcut accelerator: ${accelerator}`, error as Error)
         }

@@ -30509,7 +30509,7 @@
               {
                 "default": "low",
                 "kind": "effort",
-                "values": ["low", "medium", "high", "xhigh", "max", "ultra"]
+                "values": ["low", "medium", "high", "xhigh", "max"]
               }
             ],
             "defaultEffort": "low"
@@ -30533,7 +30533,7 @@
               {
                 "default": "medium",
                 "kind": "effort",
-                "values": ["low", "medium", "high", "xhigh", "max", "ultra"]
+                "values": ["low", "medium", "high", "xhigh", "max"]
               }
             ],
             "defaultEffort": "medium"
@@ -30685,12 +30685,12 @@
           "support": {
             "controls": [
               {
-                "default": "low",
+                "default": "medium",
                 "kind": "effort",
-                "values": ["low", "medium", "high", "xhigh", "max", "ultra"]
+                "values": ["low", "medium", "high", "xhigh", "max"]
               }
             ],
-            "defaultEffort": "low"
+            "defaultEffort": "medium"
           }
         }
       },
@@ -30737,7 +30737,7 @@
               {
                 "default": "medium",
                 "kind": "effort",
-                "values": ["low", "medium", "high", "xhigh", "max", "ultra"]
+                "values": ["low", "medium", "high", "xhigh", "max"]
               }
             ],
             "defaultEffort": "medium"
@@ -34405,11 +34405,11 @@
         },
         "input": {
           "currency": "USD",
-          "perMillionTokens": 0.05
+          "perMillionTokens": 0.051
         },
         "output": {
           "currency": "USD",
-          "perMillionTokens": 0.48
+          "perMillionTokens": 0.567
         }
       },
       "providerId": "openrouter",
@@ -50096,6 +50096,7 @@
         "maxOutputTokens": 128000
       },
       "modelId": "kimi-k2-instruct",
+      "name": "Kimi K2 Instruct",
       "pricing": {
         "input": {
           "currency": "CNY",
@@ -59659,7 +59660,66 @@
       },
       "modelId": "glm-image",
       "providerId": "zhipu"
+    },
+    {
+      "apiModelId": "moonshotai/Kimi-K2-Instruct",
+      "modelId": "kimi-k2-instruct",
+      "name": "Kimi-K2-Instruct",
+      "pricing": {
+        "input": {
+          "currency": "USD",
+          "perMillionTokens": 1
+        },
+        "output": {
+          "currency": "USD",
+          "perMillionTokens": 3
+        }
+      },
+      "providerId": "huggingface"
+    },
+    {
+      "endpointTypes": ["openai-chat-completions"],
+      "modelId": "deepseek-v4-1-flash",
+      "providerId": "opencode",
+      "reasoningContracts": {
+        "openai-chat-completions": {
+          "support": {
+            "controls": [
+              {
+                "kind": "effort",
+                "values": ["low", "high", "max"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiModelId": "moonshotai/kimi-k2-thinking",
+      "modelId": "kimi-k2",
+      "pricing": {
+        "cacheRead": {
+          "currency": "USD",
+          "perMillionTokens": 0.15
+        },
+        "input": {
+          "currency": "USD",
+          "perMillionTokens": 0.6
+        },
+        "output": {
+          "currency": "USD",
+          "perMillionTokens": 2.5
+        }
+      },
+      "providerId": "openrouter",
+      "reasoningContracts": {
+        "openai-chat-completions": {
+          "support": {
+            "controls": []
+          }
+        }
+      }
     }
   ],
-  "version": "1cb92befc7ce5393"
+  "version": "83d0a8a93e26bf73"
 }

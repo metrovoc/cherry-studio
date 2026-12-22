@@ -218,9 +218,23 @@ export function createRetryableWrap(options: CreateRetryableWrapOptions): WrapLa
   // original call in `maxAttempts`, so +1 yields that many same-model retries.
   const retryCount = options.retryPolicy.maxAttempts
   const backoffEnabled = options.retryPolicy.backoffEnabled
+  const retryableError = error((failure) => {
+    if (APICallError.isInstance(failure)) return failure.isRetryable
+    // Electron reports network changes as plain Errors, outside the AI SDK's network classification.
+    if (failure instanceof Error && failure.name === 'Error' && failure.message === 'net::ERR_NETWORK_CHANGED') {
+      return true
+    }
+    if (failure === null || typeof failure !== 'object') return false
+    const details = 'error' in failure ? failure.error : failure
+    if (details === null || typeof details !== 'object') return false
+    return (
+      ('code' in details && details.code === 'server_is_overloaded') ||
+      ('type' in details && details.type === 'service_unavailable_error')
+    )
+  })
   const transientRetry = and(
     error((cause) => options.shouldRetryError?.(cause) !== false),
-    error.isRetryable(true),
+    retryableError,
     ...(apiKeyFallbacks.length > 0 ? [not(error.statusCode(401, 429))] : [])
   ).retry({
     maxAttempts: retryCount + 1,

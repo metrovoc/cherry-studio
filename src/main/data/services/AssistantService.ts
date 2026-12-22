@@ -31,6 +31,7 @@ import type {
   UpdateAssistantDto
 } from '@shared/data/api/schemas/assistants'
 import type { EntitySearchItem } from '@shared/data/api/schemas/search'
+import type { DataApiDataChangeEffect } from '@shared/data/api/types'
 import { type Assistant, DEFAULT_ASSISTANT_SETTINGS } from '@shared/data/types/assistant'
 import type { FileEntryId } from '@shared/data/types/file'
 import type { UniqueModelId } from '@shared/data/types/model'
@@ -107,6 +108,18 @@ function rethrowAssistantOrderError(error: unknown): never {
 
 const RECENT_TOPIC_LIMIT = 5
 const STATS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+function notifyAssistantReadModelChange(
+  assistantIds: readonly string[],
+  listChange: { kind: 'membership' | 'projection' } | { kind: 'order'; dimension: string }
+): void {
+  if (assistantIds.length === 0) return
+  const entityIds = [...new Set(assistantIds)]
+  const listEffect: DataApiDataChangeEffect =
+    listChange.kind === 'order'
+      ? { endpoint: '/assistants', kind: 'order', dimension: listChange.dimension, entityIds }
+      : { endpoint: '/assistants', kind: listChange.kind, entityIds }
+  notifyDataApiDataChange([listEffect, { endpoint: '/assistants/:id', entityIds }])
+}
 
 export class AssistantDataService {
   private readonly changed = new Emitter<readonly string[]>()
@@ -546,6 +559,8 @@ export class AssistantDataService {
 
     logger.info('Created assistant', { id: row.id, name: row.name })
 
+    notifyAssistantReadModelChange([row.id], { kind: 'membership' })
+
     return rowToAssistant(
       row,
       {
@@ -621,6 +636,8 @@ export class AssistantDataService {
 
     logger.info('Imported assistant', { id: row.id, name: row.name })
     if (importedPromptIds.length > 0) promptService.notifyTargetBindingsChanged()
+
+    notifyAssistantReadModelChange([row.id], { kind: 'membership' })
 
     return rowToAssistant(row, createEmptyRelations(), modelName)
   }
@@ -737,6 +754,7 @@ export class AssistantDataService {
           scope: isNull(assistantTable.deletedAt)
         })
       })
+      notifyAssistantReadModelChange([id], { kind: 'order', dimension: 'orderKey' })
     } catch (error) {
       rethrowAssistantOrderError(error)
     }
@@ -753,6 +771,10 @@ export class AssistantDataService {
           scope: isNull(assistantTable.deletedAt)
         })
       })
+      notifyAssistantReadModelChange(
+        moves.map((move) => move.id),
+        { kind: 'order', dimension: 'orderKey' }
+      )
     } catch (error) {
       rethrowAssistantOrderError(error)
     }

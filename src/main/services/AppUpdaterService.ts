@@ -15,15 +15,12 @@ import { logFailure } from '@main/core/logger/logFailure'
 import { isWin } from '@main/core/platform'
 import { WindowType } from '@main/core/window/types'
 import { getAppLanguage, t } from '@main/i18n'
-import { regionService } from '@main/services/RegionService'
-import { generateUserAgent, getClientId } from '@main/utils/systemInfo'
 import type { RetryPolicy } from '@shared/data/api/schemas/jobs'
 import { UpgradeChannel } from '@shared/data/preference/preferenceTypes'
 import { IpcError, IpcErrorCode } from '@shared/ipc/errors/IpcError'
 import type { AppUpdaterNotAvailablePayload } from '@shared/ipc/schemas/app'
 import type { OutputFor } from '@shared/ipc/types'
 import type { FailureFacts } from '@shared/types/errorReporting'
-import { APP_NAME } from '@shared/utils/constants'
 import { isCancellation } from '@shared/utils/errorReporting'
 import {
   hasMultiLanguageReleaseNotes,
@@ -76,24 +73,10 @@ export function classifyUpdateFailure(error: unknown): FailureFacts {
   }
 }
 
-type ReleaseRegion = 'cn' | 'global'
-
-export const RELEASE_HISTORY_URL = 'https://releases.cherry-ai.com/release-history.json'
+export const RELEASE_HISTORY_URL =
+  'https://github.com/metrovoc/cherry-studio/releases/latest/download/release-history.json'
 const RELEASE_HISTORY_TIMEOUT_MS = 10_000
 const RELEASE_HISTORY_MAX_BYTES = 1024 * 1024
-
-function getUpdateHeaders(region: ReleaseRegion) {
-  return {
-    'User-Agent': generateUserAgent(),
-    'Cache-Control': 'no-cache',
-    'Client-Id': getClientId(),
-    'App-Name': APP_NAME,
-    'App-Version': `v${app.getVersion()}`,
-    OS: process.platform,
-    'X-Edition': 'global',
-    'X-Region': region
-  }
-}
 
 class ReleaseNotesUpdater extends AppUpdater {
   constructor() {
@@ -275,33 +258,23 @@ export class AppUpdaterService extends BaseService {
     this.registerDisposable(() => autoUpdater.removeListener('update-downloaded', onUpdateDownloaded))
   }
 
-  private async getUpdateRequest() {
+  private getUpdateRequest() {
     const currentVersion = app.getVersion()
-    const testPlan = application.get('PreferenceService').get('app.dist.test_plan.enabled')
-    const updateChannel = testPlan
-      ? application.get('PreferenceService').get('app.dist.test_plan.channel') || UpgradeChannel.RC
-      : UpgradeChannel.LATEST
-
-    const ipCountry = await regionService.getCountry()
-    const region: ReleaseRegion = ipCountry.toLowerCase() === 'cn' ? 'cn' : 'global'
-    const updateHeaders = getUpdateHeaders(region)
-    return { currentVersion, ipCountry, region, testPlan, updateChannel, updateHeaders }
+    return {
+      currentVersion,
+      updateChannel: UpgradeChannel.LATEST,
+      updateHeaders: {
+        'User-Agent': `CherryStudio/${currentVersion}`,
+        'Cache-Control': 'no-cache'
+      }
+    }
   }
 
-  private async configureUpdaterForCheck() {
-    const { currentVersion, ipCountry, region, testPlan, updateChannel, updateHeaders } = await this.getUpdateRequest()
-
-    autoUpdater.requestHeaders = {
-      ...autoUpdater.requestHeaders,
-      ...updateHeaders
-    }
-
-    logger.info(
-      `Using managed update feed for version ${currentVersion}, testPlan: ${testPlan}, channel: ${updateChannel}, region: ${region} (IP country: ${ipCountry})`
-    )
+  private configureUpdaterForCheck() {
+    const { updateChannel, updateHeaders } = this.getUpdateRequest()
+    autoUpdater.requestHeaders = updateHeaders
     autoUpdater.channel = updateChannel
-
-    // disable downgrade after change the channel
+    autoUpdater.allowPrerelease = false
     autoUpdater.allowDowngrade = false
     // The updater falls back to a full download when blockmaps or the cached base are unavailable.
     autoUpdater.disableDifferentialDownload = false
@@ -309,7 +282,7 @@ export class AppUpdaterService extends BaseService {
 
   private async fetchReleaseHistory(): Promise<ReleaseNotesEntry[] | null> {
     try {
-      const { updateHeaders } = await this.getUpdateRequest()
+      const { updateHeaders } = this.getUpdateRequest()
       const response = await net.fetch(RELEASE_HISTORY_URL, {
         headers: updateHeaders,
         redirect: 'follow',
@@ -343,7 +316,7 @@ export class AppUpdaterService extends BaseService {
     | { status: 'available'; currentVersion: string; version: string }
   > {
     if (this.isPortable()) return { status: 'unsupported' }
-    const { currentVersion, updateChannel, updateHeaders } = await this.getUpdateRequest()
+    const { currentVersion, updateChannel, updateHeaders } = this.getUpdateRequest()
     const updater = new ReleaseNotesUpdater()
     updater.logger = logger as Logger
     updater.forceDevUpdateConfig = !app.isPackaged
@@ -361,7 +334,7 @@ export class AppUpdaterService extends BaseService {
 
   public async getLatestReleaseNotes(): Promise<ReleaseNotesEntry | null> {
     try {
-      const { updateChannel, updateHeaders } = await this.getUpdateRequest()
+      const { updateChannel, updateHeaders } = this.getUpdateRequest()
       const updater = new ReleaseNotesUpdater()
       updater.logger = logger as Logger
       updater.forceDevUpdateConfig = !app.isPackaged
@@ -448,7 +421,7 @@ export class AppUpdaterService extends BaseService {
       }
     }
 
-    await this.configureUpdaterForCheck()
+    this.configureUpdaterForCheck()
 
     this.updateCheckResult = await autoUpdater.checkForUpdates()
     logger.info(

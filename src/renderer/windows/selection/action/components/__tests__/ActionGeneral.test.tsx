@@ -22,7 +22,10 @@ const state = vi.hoisted(() => ({
   useChatIds: [] as string[],
   onError: undefined as ((error: Error) => void) | undefined,
   liveAssistants: [] as CherryUIMessage[],
-  isPending: false
+  isPending: false,
+  streamStatus: undefined as 'done' | 'error' | 'streaming' | undefined,
+  saveConversations: false,
+  persistTemporaryTopic: vi.fn()
 }))
 
 vi.mock('@renderer/services/voice', () => ({ readTextAloud: state.readAloud }))
@@ -62,6 +65,7 @@ vi.mock('@renderer/hooks/useStreamCommands', () => ({
 vi.mock('@data/hooks/usePreference', () => ({
   usePreference: (key: string) => {
     if (key === 'feature.quick_assistant.assistant_id') return [state.quickAssistantId]
+    if (key === 'feature.selection.save_conversations') return [state.saveConversations]
     return ['en-US']
   }
 }))
@@ -79,12 +83,14 @@ vi.mock('@renderer/hooks/useAssistant', () => ({
 vi.mock('@renderer/hooks/useTemporaryTopic', () => ({
   useTemporaryTopic: (options: { enabled?: boolean; assistantId?: string }) => {
     state.temporaryTopicOptions.push(options)
-    return options.enabled === false ? { topicId: null, ready: false } : { topicId: 'temp-topic', ready: true }
+    return options.enabled === false
+      ? { topicId: null, ready: false, persist: state.persistTemporaryTopic }
+      : { topicId: 'temp-topic', ready: true, persist: state.persistTemporaryTopic }
   }
 }))
 
 vi.mock('@renderer/hooks/useTopicStreamStatus', () => ({
-  useTopicStreamStatus: () => ({ activeExecutions: [], isPending: state.isPending })
+  useTopicStreamStatus: () => ({ status: state.streamStatus, activeExecutions: [], isPending: state.isPending })
 }))
 
 vi.mock('@renderer/components/chat/messages/hooks/useMessageListRenderConfig', () => ({
@@ -170,6 +176,9 @@ describe('ActionGeneral', () => {
     state.isPending = false
     state.readAloud.mockClear()
     state.addNote.mockClear()
+    state.streamStatus = undefined
+    state.saveConversations = false
+    state.persistTemporaryTopic.mockReset().mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -292,6 +301,48 @@ describe('ActionGeneral', () => {
 
     await waitFor(() => expect(state.sendMessage).toHaveBeenCalledTimes(1))
     expect(state.temporaryTopicOptions.at(-1)).toEqual({ enabled: true, assistantId: undefined })
+  })
+
+  it('saves a successful assistant-backed action when conversation saving is enabled', async () => {
+    state.saveConversations = true
+    state.assistant = { id: 'assistant-1' }
+    const action = createCustomAction({
+      runner: 'assistant',
+      assistantId: 'assistant-1',
+      selectedText: 'Selected passage'
+    })
+    const view = render(<ActionGeneral sourceEntityId="test-session" action={action} />)
+
+    state.streamStatus = 'done'
+    view.rerender(<ActionGeneral sourceEntityId="test-session" action={{ ...action }} />)
+
+    await waitFor(() => expect(state.persistTemporaryTopic).toHaveBeenCalledWith('Selected passage'))
+  })
+
+  it('keeps default-model actions temporary when conversation saving is enabled', () => {
+    state.saveConversations = true
+    state.streamStatus = 'done'
+
+    render(<ActionGeneral sourceEntityId="test-session" action={createCustomAction()} />)
+
+    expect(state.persistTemporaryTopic).not.toHaveBeenCalled()
+  })
+
+  it('keeps a failed conversation save visible and retryable', async () => {
+    state.saveConversations = true
+    state.assistant = { id: 'assistant-1' }
+    state.persistTemporaryTopic.mockRejectedValueOnce(new Error('disk full')).mockResolvedValueOnce(undefined)
+    const action = createCustomAction({ runner: 'assistant', assistantId: 'assistant-1' })
+    const view = render(<ActionGeneral sourceEntityId="test-session" action={action} />)
+
+    state.streamStatus = 'done'
+    view.rerender(<ActionGeneral sourceEntityId="test-session" action={{ ...action }} />)
+
+    const retry = await screen.findByRole('button', { name: 'common.retry:' })
+    fireEvent.click(retry)
+
+    await waitFor(() => expect(state.persistTemporaryTopic).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'common.retry:' })).not.toBeInTheDocument())
   })
 
   it('localizes a known error', () => {

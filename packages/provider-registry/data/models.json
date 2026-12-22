@@ -9029,12 +9029,12 @@
       }
     },
     {
-      "capabilities": ["function-call", "image-recognition", "reasoning", "structured-output"],
+      "capabilities": ["function-call", "reasoning", "image-recognition", "structured-output", "file-input"],
       "contextWindow": 1048576,
       "family": "deepseek-flash",
       "id": "deepseek-v4-1-flash",
       "inputModalities": ["text", "image"],
-      "maxOutputTokens": 393216,
+      "maxOutputTokens": 384000,
       "metadata": {},
       "name": "DeepSeek V4.1 Flash",
       "openWeights": true,
@@ -9043,15 +9043,15 @@
       "pricing": {
         "cacheRead": {
           "currency": "USD",
-          "perMillionTokens": 0.006
+          "perMillionTokens": 0.01488
         },
         "input": {
           "currency": "USD",
-          "perMillionTokens": 0.3
+          "perMillionTokens": 0
         },
         "output": {
           "currency": "USD",
-          "perMillionTokens": 1.2
+          "perMillionTokens": 0
         }
       },
       "reasoning": {
@@ -9059,6 +9059,9 @@
           {
             "kind": "effort",
             "values": ["none", "low", "high", "max"]
+          },
+          {
+            "kind": "toggle"
           }
         ],
         "supportedEfforts": ["none", "low", "high", "max"]
@@ -16176,12 +16179,12 @@
       "ownedBy": "mistral"
     },
     {
-      "capabilities": ["function-call", "reasoning", "structured-output"],
+      "capabilities": ["function-call", "structured-output"],
       "contextWindow": 262144,
       "family": "kimi",
       "id": "kimi-k2",
       "inputModalities": ["text"],
-      "maxOutputTokens": 98304,
+      "maxOutputTokens": 131072,
       "metadata": {},
       "name": "Kimi K2 Instruct",
       "openWeights": true,
@@ -16190,11 +16193,11 @@
       "pricing": {
         "input": {
           "currency": "USD",
-          "perMillionTokens": 0.57
+          "perMillionTokens": 0.574
         },
         "output": {
           "currency": "USD",
-          "perMillionTokens": 2.3
+          "perMillionTokens": 2.294
         }
       }
     },
@@ -18690,7 +18693,7 @@
       "inputModalities": ["text", "image"],
       "maxOutputTokens": 128000,
       "metadata": {},
-      "name": "GPT 5.6 Luna",
+      "name": "GPT-5.6 Luna",
       "outputModalities": ["text"],
       "ownedBy": "openai",
       "parameterSupport": {
@@ -18774,7 +18777,7 @@
       "inputModalities": ["text", "image"],
       "maxOutputTokens": 128000,
       "metadata": {},
-      "name": "GPT 5.6 Sol",
+      "name": "GPT-5.6 Sol",
       "outputModalities": ["text"],
       "ownedBy": "openai",
       "pricing": {
@@ -18817,11 +18820,11 @@
       "pricing": {
         "input": {
           "currency": "USD",
-          "perMillionTokens": 5
+          "perMillionTokens": 4
         },
         "output": {
           "currency": "USD",
-          "perMillionTokens": 30
+          "perMillionTokens": 20
         }
       },
       "reasoning": {
@@ -18842,7 +18845,7 @@
       "inputModalities": ["text", "image"],
       "maxOutputTokens": 128000,
       "metadata": {},
-      "name": "GPT 5.6 Terra",
+      "name": "GPT-5.6 Terra",
       "outputModalities": ["text"],
       "ownedBy": "openai",
       "pricing": {
@@ -19942,6 +19945,7 @@
     {
       "capabilities": ["reasoning", "function-call", "image-recognition", "structured-output", "file-search"],
       "contextWindow": 1050000,
+      "endpointTypes": ["openai-responses"],
       "family": "gpt",
       "id": "gpt-6-luna",
       "inputModalities": ["text", "image"],
@@ -19951,6 +19955,22 @@
       "name": "GPT-6 Luna",
       "outputModalities": ["text"],
       "ownedBy": "openai",
+      "parameterSupport": {
+        "frequencyPenalty": false,
+        "maxTokens": true,
+        "presencePenalty": false,
+        "stopSequences": false,
+        "systemMessage": true,
+        "temperature": {
+          "supported": true
+        },
+        "topK": {
+          "supported": false
+        },
+        "topP": {
+          "supported": true
+        }
+      },
       "pricing": {
         "cacheRead": {
           "currency": "USD",
@@ -19993,10 +20013,12 @@
       "reasoning": {
         "controls": [
           {
+            "default": "medium",
             "kind": "effort",
             "values": ["none", "low", "medium", "high", "xhigh", "max"]
           }
         ],
+        "defaultEffort": "medium",
         "supportedEfforts": ["none", "low", "medium", "high", "xhigh", "max"]
       }
     },
@@ -20071,6 +20093,7 @@
     {
       "capabilities": ["reasoning", "function-call", "image-recognition", "structured-output", "file-search"],
       "contextWindow": 1050000,
+      "endpointTypes": ["openai-responses"],
       "family": "gpt",
       "id": "gpt-6-sol",
       "inputModalities": ["text", "image"],
@@ -20080,6 +20103,22 @@
       "name": "GPT-6 Sol",
       "outputModalities": ["text"],
       "ownedBy": "openai",
+      "parameterSupport": {
+        "frequencyPenalty": false,
+        "maxTokens": true,
+        "presencePenalty": false,
+        "stopSequences": false,
+        "systemMessage": true,
+        "temperature": {
+          "supported": true
+        },
+        "topK": {
+          "supported": false
+        },
+        "topP": {
+          "supported": true
+        }
+      },
       "pricing": {
         "cacheRead": {
           "currency": "USD",
@@ -20122,10 +20161,12 @@
       "reasoning": {
         "controls": [
           {
+            "default": "medium",
             "kind": "effort",
             "values": ["none", "low", "medium", "high", "xhigh", "max"]
           }
         ],
+        "defaultEffort": "medium",
         "supportedEfforts": ["none", "low", "medium", "high", "xhigh", "max"]
       }
     },
@@ -26911,7 +26952,46 @@
       "metadata": {},
       "name": "GLM-Z1-Flash",
       "ownedBy": "zhipu"
+    },
+    {
+      "capabilities": [
+        "function-call",
+        "reasoning",
+        "image-recognition",
+        "audio-recognition",
+        "video-recognition",
+        "structured-output",
+        "file-input"
+      ],
+      "contextWindow": 131072,
+      "family": "gemini",
+      "id": "gemini-robotics-er-1-6-preview",
+      "inputModalities": ["text", "image", "video", "audio"],
+      "maxOutputTokens": 65536,
+      "metadata": {},
+      "name": "Gemini Robotics-ER 1.6 Preview",
+      "outputModalities": ["text"],
+      "ownedBy": "google",
+      "pricing": {
+        "input": {
+          "currency": "USD",
+          "perMillionTokens": 1
+        },
+        "output": {
+          "currency": "USD",
+          "perMillionTokens": 5
+        }
+      },
+      "reasoning": {
+        "controls": [
+          {
+            "kind": "toggle"
+          }
+        ],
+        "supportedEfforts": ["none", "auto"],
+        "wireDialect": "budget"
+      }
     }
   ],
-  "version": "c9103e6270ffe265"
+  "version": "5e642a5639f584c9"
 }

@@ -103,7 +103,8 @@ export default defineCreator({
     { pattern: '^(?!.*o3-mini).*o3' },
     { pattern: 'gpt-oss' },
     { pattern: '^(?!.*chat).*gpt-5' },
-    { pattern: '^gpt-realtime-2' }
+    { pattern: '^gpt-realtime-2' },
+    { pattern: '^gpt-daybreak-(?:blue|red)-latest$' }
   ],
   // `text-embedding-3` / `-ada` only — bare `text-embedding` over-claims Google's `text-embedding-00x`
   // (gecko, served by google-vertex), mis-attributing them to OpenAI.
@@ -358,60 +359,6 @@ export default defineCreator({
       }
     },
     {
-      id: 'gpt-6-sol',
-      name: 'GPT-6 Sol',
-      family: 'gpt',
-      capabilities: ['reasoning', 'function-call', 'image-recognition', 'structured-output', 'file-search'],
-      inputModalities: ['text', 'image'],
-      outputModalities: ['text'],
-      contextWindow: 1050000,
-      maxInputTokens: 922000,
-      maxOutputTokens: 128000,
-      pricing: {
-        input: { currency: 'USD', perMillionTokens: 2 },
-        cacheRead: { currency: 'USD', perMillionTokens: 0.2 },
-        cacheWrite: { currency: 'USD', perMillionTokens: 2.5 },
-        output: { currency: 'USD', perMillionTokens: 10 },
-        inputTokenTiers: [
-          {
-            minInputTokens: 272001,
-            input: { currency: 'USD', perMillionTokens: 4 },
-            cacheRead: { currency: 'USD', perMillionTokens: 0.4 },
-            cacheWrite: { currency: 'USD', perMillionTokens: 5 },
-            output: { currency: 'USD', perMillionTokens: 15 }
-          }
-        ]
-      },
-      reasoning: { controls: [{ kind: 'effort', values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] }] }
-    },
-    {
-      id: 'gpt-6-luna',
-      name: 'GPT-6 Luna',
-      family: 'gpt',
-      capabilities: ['reasoning', 'function-call', 'image-recognition', 'structured-output', 'file-search'],
-      inputModalities: ['text', 'image'],
-      outputModalities: ['text'],
-      contextWindow: 1050000,
-      maxInputTokens: 922000,
-      maxOutputTokens: 128000,
-      pricing: {
-        input: { currency: 'USD', perMillionTokens: 0.1 },
-        cacheRead: { currency: 'USD', perMillionTokens: 0.01 },
-        cacheWrite: { currency: 'USD', perMillionTokens: 0.125 },
-        output: { currency: 'USD', perMillionTokens: 0.5 },
-        inputTokenTiers: [
-          {
-            minInputTokens: 272001,
-            input: { currency: 'USD', perMillionTokens: 0.2 },
-            cacheRead: { currency: 'USD', perMillionTokens: 0.02 },
-            cacheWrite: { currency: 'USD', perMillionTokens: 0.25 },
-            output: { currency: 'USD', perMillionTokens: 0.75 }
-          }
-        ]
-      },
-      reasoning: { controls: [{ kind: 'effort', values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] }] }
-    },
-    {
       id: 'gpt-6-astra',
       name: 'GPT-6 Astra',
       family: 'gpt',
@@ -466,6 +413,86 @@ export default defineCreator({
       inputModalities: ['text', 'image'],
       outputModalities: ['image'],
       imageGeneration: gptImage25ImageGeneration
+    },
+    {
+      id: 'gpt-6-sol',
+      name: 'GPT-6 Sol',
+      family: 'gpt',
+      capabilities: ['reasoning', 'function-call', 'image-recognition', 'structured-output', 'file-search'],
+      inputModalities: ['text', 'image'],
+      outputModalities: ['text'],
+      endpointTypes: ['openai-responses'],
+      contextWindow: 1050000,
+      maxInputTokens: 922000,
+      maxOutputTokens: 128000,
+      pricing: {
+        input: { currency: 'USD', perMillionTokens: 2 },
+        cacheRead: { currency: 'USD', perMillionTokens: 0.2 },
+        cacheWrite: { currency: 'USD', perMillionTokens: 2.5 },
+        output: { currency: 'USD', perMillionTokens: 10 },
+        inputTokenTiers: [
+          {
+            minInputTokens: 272001,
+            input: { currency: 'USD', perMillionTokens: 4 },
+            cacheRead: { currency: 'USD', perMillionTokens: 0.4 },
+            cacheWrite: { currency: 'USD', perMillionTokens: 5 },
+            output: { currency: 'USD', perMillionTokens: 15 }
+          }
+        ]
+      },
+      parameterSupport: {
+        temperature: { supported: true },
+        topP: { supported: true },
+        topK: { supported: false },
+        frequencyPenalty: false,
+        presencePenalty: false,
+        maxTokens: true,
+        stopSequences: false,
+        systemMessage: true
+      },
+      reasoning: {
+        controls: [{ kind: 'effort', values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], default: 'medium' }]
+      }
+    },
+    {
+      id: 'gpt-6-luna',
+      name: 'GPT-6 Luna',
+      family: 'gpt',
+      capabilities: ['reasoning', 'function-call', 'image-recognition', 'structured-output', 'file-search'],
+      inputModalities: ['text', 'image'],
+      outputModalities: ['text'],
+      endpointTypes: ['openai-responses'],
+      contextWindow: 1050000,
+      maxInputTokens: 922000,
+      maxOutputTokens: 128000,
+      pricing: {
+        input: { currency: 'USD', perMillionTokens: 0.1 },
+        cacheRead: { currency: 'USD', perMillionTokens: 0.01 },
+        cacheWrite: { currency: 'USD', perMillionTokens: 0.125 },
+        output: { currency: 'USD', perMillionTokens: 0.5 },
+        inputTokenTiers: [
+          {
+            minInputTokens: 272001,
+            input: { currency: 'USD', perMillionTokens: 0.2 },
+            cacheRead: { currency: 'USD', perMillionTokens: 0.02 },
+            cacheWrite: { currency: 'USD', perMillionTokens: 0.25 },
+            output: { currency: 'USD', perMillionTokens: 0.75 }
+          }
+        ]
+      },
+      parameterSupport: {
+        temperature: { supported: true },
+        topP: { supported: true },
+        topK: { supported: false },
+        frequencyPenalty: false,
+        presencePenalty: false,
+        maxTokens: true,
+        stopSequences: false,
+        systemMessage: true
+      },
+      reasoning: {
+        controls: [{ kind: 'effort', values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], default: 'medium' }]
+      }
     },
     {
       id: 'gpt-image-1-mini',
