@@ -259,16 +259,16 @@ artifactBuildCompleted: scripts/packaging/artifact-build-completed.js
 releaseInfo:
   releaseNotes: |
     <!--LANG:en-->
-    Cherry Studio 2.2.12 - Quick Assistant
+    Cherry Studio 2.2.13 - Quick Assistant
 
-    🐛 Bug Fixes
-    - [Quick Assistant] Removed the colored rectangle around the floating window’s input field. The text cursor still shows where you can type.
-    - [Quick Assistant] Restored missing action labels and prompts in the Quick Assistant settings preview.
+    - Settings now shows the same Quick Assistant as the floating window. Try switching assistants, attaching images and chatting directly in the preview.
+    - Preview conversations stay temporary. Saved history, automatic screen capture and native window controls remain exclusive to the floating window.
+    - Updated to the latest upstream changes through 305ef00d7c, including Codex session reuse and translation checks.
 
     <!--LANG:zh-CN-->
-    Cherry Studio 2.2.12 - 快捷助手
+    Cherry Studio 2.2.13 - 快捷助手
 
-    🐛 问题修复
-    - [快捷助手] 移除了悬浮窗输入框获得焦点时出现的彩色边框，保留文本光标以指示输入位置。
-    - [快捷助手] 修复了快捷助手设置预览中操作名称和提示词缺失的问题。
+    - 设置中的快捷助手预览与悬浮窗共用同一界面，可直接切换助手、添加图片和对话。
+    - 预览中的对话仅临时保留。历史记录、自动截屏和原生窗口控制仅在悬浮窗中生效。
+    - 同步上游至 305ef00d7c，包含 Codex 会话复用和翻译检查等更新。
     <!--LANG:END-->

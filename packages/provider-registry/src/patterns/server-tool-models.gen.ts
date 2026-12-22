@@ -24,6 +24,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'claude-fable-5-2',
           'claude-fable-5-2-fast',
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -114,7 +115,6 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'gpt-6-2-astra',
           'gpt-6-2-astra-healthcare',
           'gpt-6-2-astra-pro',
-          'gpt-6-2-cyber',
           'gpt-6-2-sol',
           'gpt-6-2-sol-healthcare',
           'gpt-6-2-sol-pro',
@@ -129,7 +129,9 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'gpt-6-sol',
           'gpt-6-sol-pro',
           'o3',
-          'o3-mini'
+          'o3-mini',
+          'o3-pro',
+          'o4-mini'
         ]
       }
     ],
@@ -141,6 +143,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'claude-fable-5-2',
           'claude-fable-5-2-fast',
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -199,6 +202,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
         ids: [
           'claude-haiku-4-5',
           'claude-haiku-5-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -222,6 +226,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
         ids: [
           'claude-haiku-4-5',
           'claude-haiku-5-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -246,6 +251,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -263,6 +269,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -282,6 +289,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -330,7 +338,9 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'gpt-5-nano',
           'gpt-5-pro',
           'o3',
-          'o3-mini'
+          'o3-mini',
+          'o3-pro',
+          'o4-mini'
         ]
       }
     ],
@@ -338,6 +348,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -357,6 +368,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -431,7 +443,9 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'gpt-5-nano',
           'gpt-5-pro',
           'o3',
-          'o3-mini'
+          'o3-mini',
+          'o3-pro',
+          'o4-mini'
         ]
       }
     ],
@@ -439,6 +453,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -489,6 +504,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
         ids: [
           'claude-haiku-4-5',
           'claude-haiku-5-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -512,7 +528,11 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
         ids: [
           'deepseek-r1',
           'deepseek-r1-distill-llama-70b',
+          'deepseek-r1-distill-llama-8b',
+          'deepseek-r1-distill-qwen-1-5b',
           'deepseek-r1-distill-qwen-14b',
+          'deepseek-r1-distill-qwen-32b',
+          'deepseek-r1-distill-qwen-7b',
           'deepseek-v3',
           'deepseek-v3-1',
           'deepseek-v3-1-terminus',
@@ -801,6 +821,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -873,7 +894,9 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'gpt-5-nano',
           'gpt-5-pro',
           'o3',
-          'o3-mini'
+          'o3-mini',
+          'o3-pro',
+          'o4-mini'
         ]
       }
     ],
@@ -881,6 +904,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -973,7 +997,9 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'gpt-6-luna',
           'gpt-6-sol',
           'o3',
-          'o3-mini'
+          'o3-mini',
+          'o3-pro',
+          'o4-mini'
         ]
       }
     ]
@@ -1009,6 +1035,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -1021,7 +1048,11 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'claude-sonnet-4-6',
           'deepseek-r1',
           'deepseek-r1-distill-llama-70b',
+          'deepseek-r1-distill-llama-8b',
+          'deepseek-r1-distill-qwen-1-5b',
           'deepseek-r1-distill-qwen-14b',
+          'deepseek-r1-distill-qwen-32b',
+          'deepseek-r1-distill-qwen-7b',
           'deepseek-v3',
           'deepseek-v3-1',
           'deepseek-v3-1-terminus',
@@ -1087,7 +1118,6 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'glm-5-1',
           'glm-5-2',
           'glm-5-2-fast',
-          'glm-5-2-fast-preview',
           'glm-5-2-maas',
           'glm-5-3',
           'glm-5-3-fast',
@@ -1167,6 +1197,8 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'minimax-m2-1',
           'o3',
           'o3-mini',
+          'o3-pro',
+          'o4-mini',
           'qwen-flash',
           'qwen-flash-character',
           'qwen-plus',
@@ -1255,6 +1287,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
       {
         ids: [
           'claude-haiku-4-5',
+          'claude-opus-4',
           'claude-opus-4-1',
           'claude-opus-4-5',
           'claude-opus-4-6',
@@ -1352,6 +1385,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'glm-4-7',
           'glm-4-7-flash',
           'glm-4-7-flashx',
+          'glm-4-7-maas',
           'glm-4-air',
           'glm-4-airx',
           'glm-4-flash',
@@ -1367,6 +1401,7 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'glm-5-3-flash',
           'glm-5-3-flashx',
           'glm-5-4',
+          'glm-5-maas',
           'glm-5-turbo'
         ]
       }
@@ -1399,7 +1434,6 @@ export const PROVIDER_SERVER_TOOL_MODEL_IDS: Readonly<
           'glm-5-1',
           'glm-5-2',
           'glm-5-2-fast',
-          'glm-5-2-fast-preview',
           'glm-5-2-maas',
           'glm-5-3',
           'glm-5-3-fast',
