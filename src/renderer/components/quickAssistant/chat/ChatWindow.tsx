@@ -1,41 +1,42 @@
 import type { FC } from 'react'
 
 import type { MessageListActions, MessageListItem } from '@renderer/components/chat/messages/types'
-import type { Assistant } from '@renderer/types/assistant'
-import { cn } from '@renderer/utils/style'
 import type { CherryMessagePart } from '@shared/data/types/message'
 
 import Messages from './components/Messages'
 
 interface Props {
-  draggable: boolean
+  sendMessage?: MessageListActions['sendMessage']
   route: string
-  assistant: Assistant | null
+  conversationKey: string
+  initialPosition: 'start' | 'end'
+  isLoadingMessages: boolean
   isOutputted: boolean
   messages: MessageListItem[]
   partsByMessageId: Record<string, CherryMessagePart[]>
-  sendMessage?: MessageListActions['sendMessage']
 }
 
 const ChatWindow: FC<Props> = ({
-  draggable,
   route,
-  assistant,
+  sendMessage,
+  conversationKey,
+  initialPosition,
+  isLoadingMessages,
   isOutputted,
   messages,
-  partsByMessageId,
-  sendMessage
+  partsByMessageId
 }) => {
   return (
-    <div className="bubble relative mb-auto flex min-h-0 max-h-full w-full flex-col bg-transparent! [-webkit-app-region:no-drag]">
-      <div className={cn('h-1.5 w-full shrink-0', draggable && 'drag')} aria-hidden="true" />
+    <div className="bubble mb-auto flex min-h-0 w-full flex-1 overflow-hidden bg-transparent! [-webkit-app-region:no-drag]">
       <Messages
-        assistant={assistant}
+        sendMessage={sendMessage}
+        conversationKey={conversationKey}
+        initialPosition={initialPosition}
+        isLoadingMessages={isLoadingMessages}
         route={route}
         isOutputted={isOutputted}
         messages={messages}
         partsByMessageId={partsByMessageId}
-        sendMessage={sendMessage}
       />
     </div>
   )

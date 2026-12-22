@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 
 import type { MessageListItem } from '@renderer/components/chat/messages/types'
-import ChatWindow from '@renderer/windows/quickAssistant/chat/ChatWindow'
+import ChatWindow from '@renderer/components/quickAssistant/chat/ChatWindow'
 
 // Keep the production viewport and controller; replace only unrelated content and data inputs.
 export function MessageItem({ message }: { message: MessageListItem }) {

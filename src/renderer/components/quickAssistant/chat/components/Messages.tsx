@@ -1,64 +1,85 @@
-import type { FC } from 'react'
-import { useMemo, useRef } from 'react'
+import { Loader2 } from 'lucide-react'
+import { type FC, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { ScrollArea } from '@cherrystudio/ui'
 import { useMessageListRenderConfig } from '@renderer/components/chat/messages/hooks/useMessageListRenderConfig'
 import { useMessagePlatformActions } from '@renderer/components/chat/messages/hooks/useMessagePlatformActions'
+import { ScrollOwnershipProvider } from '@renderer/components/chat/messages/list/ScrollOwnershipContext'
 import { MessageContentProvider } from '@renderer/components/chat/messages/MessageContentProvider'
 import type { MessageListActions, MessageListItem } from '@renderer/components/chat/messages/types'
-import { chat, writing, StreamFollow, StreamStyleContext, StreamWait } from '@renderer/components/StreamText'
-import type { Assistant } from '@renderer/types/assistant'
 import type { CherryMessagePart } from '@shared/data/types/message'
 
+import { useMessageViewport } from '../hooks/useMessageViewport'
 import MessageItem from './Message'
 
 interface Props {
-  assistant: Assistant | null
+  sendMessage?: MessageListActions['sendMessage']
+  conversationKey: string
+  initialPosition: 'start' | 'end'
+  isLoadingMessages: boolean
   route: string
   isOutputted: boolean
   messages: MessageListItem[]
   partsByMessageId: Record<string, CherryMessagePart[]>
-  sendMessage?: MessageListActions['sendMessage']
 }
 
-const Messages: FC<Props> = ({ assistant, route, isOutputted, messages, partsByMessageId, sendMessage }) => {
+const Messages: FC<Props> = ({
+  sendMessage,
+  conversationKey,
+  initialPosition,
+  isLoadingMessages,
+  route,
+  isOutputted,
+  messages,
+  partsByMessageId
+}) => {
+  const { t } = useTranslation()
   const { renderConfig } = useMessageListRenderConfig()
   const platformActions = useMessagePlatformActions()
   const actions = useMemo(() => ({ ...platformActions, sendMessage }), [platformActions, sendMessage])
-  const viewportRef = useRef<HTMLDivElement>(null)
-  const scrollKey = assistant?.id ?? 'runtime-default'
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const viewport = useMessageViewport({
+    scrollerRef,
+    contentRef,
+    conversationKey,
+    initialPosition,
+    ready: !isLoadingMessages && messages.length > 0
+  })
 
   return (
-    <StreamStyleContext value={route === 'summary' ? writing : chat}>
-      <MessageContentProvider
-        messages={messages}
-        partsByMessageId={partsByMessageId}
-        renderConfig={renderConfig}
-        actions={actions}>
-        <ScrollArea
-          key={scrollKey}
-          type="hover"
-          className="w-full flex-1 bg-transparent!"
-          viewportProps={{
-            id: 'messages',
-            ref: viewportRef,
-            className: 'overflow-x-hidden [overflow-anchor:none]'
-          }}
-          contentProps={{ className: 'flex min-h-full flex-col items-center justify-end pb-5' }}>
-          {messages.map((message, index) => (
-            <MessageItem
-              key={message.id}
-              message={message}
-              index={messages.length - index - 1}
-              total={messages.length}
-              route={route}
-            />
-          ))}
-          {!isOutputted && <StreamWait />}
-        </ScrollArea>
-        <StreamFollow key={`follow-${scrollKey}`} viewport={viewportRef} />
-      </MessageContentProvider>
-    </StreamStyleContext>
+    <MessageContentProvider
+      messages={messages}
+      partsByMessageId={partsByMessageId}
+      renderConfig={renderConfig}
+      actions={actions}>
+      <ScrollArea
+        className="min-h-0 w-full flex-1 bg-transparent!"
+        viewportProps={{
+          id: 'messages',
+          ref: scrollerRef,
+          tabIndex: 0,
+          role: 'region',
+          'aria-label': t('globalSearch.groups.message'),
+          className: 'overflow-x-hidden'
+        }}>
+        <ScrollOwnershipProvider scrollContainerRef={scrollerRef} {...viewport}>
+          <div ref={contentRef} className="flex w-full flex-col items-center pb-5">
+            {messages.map((message, index) => (
+              <MessageItem
+                key={message.id}
+                message={message}
+                index={messages.length - index - 1}
+                total={messages.length}
+                route={route}
+              />
+            ))}
+            {!isOutputted && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+          </div>
+        </ScrollOwnershipProvider>
+      </ScrollArea>
+    </MessageContentProvider>
   )
 }
 

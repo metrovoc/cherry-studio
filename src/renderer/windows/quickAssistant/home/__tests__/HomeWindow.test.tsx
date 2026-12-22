@@ -83,22 +83,21 @@ const state = vi.hoisted(() => ({
     | undefined
 }))
 
-import HomeWindow, { finalizeLiveMessages } from '../HomeWindow'
+import QuickAssistantView, { finalizeLiveMessages } from '@renderer/components/quickAssistant/home/QuickAssistantView'
 
-vi.mock('@renderer/ipc', async () => {
-  const { useEffect } = await import('react')
-  return {
-    ipcApi: { request: state.ipcRequest, on: vi.fn(() => () => {}) },
-    useIpcOn: (event: string, handler: () => void) => {
-      useEffect(() => {
-        state.ipcListeners.set(event, handler)
-        return () => {
-          state.ipcListeners.delete(event)
-        }
-      }, [event, handler])
+import HomeWindow from '../HomeWindow'
+
+vi.mock('@renderer/ipc', () => ({
+  ipcApi: {
+    request: state.ipcRequest,
+    on: (event: string, handler: () => void) => {
+      state.ipcListeners.set(event, handler)
+      return () => {
+        state.ipcListeners.delete(event)
+      }
     }
   }
-})
+}))
 
 vi.mock('@renderer/hooks/useStreamCommands', () => ({
   useStreamCommands: () => ({
@@ -213,7 +212,7 @@ vi.mock('@renderer/hooks/useTopicMessages', () => ({
   })
 }))
 
-vi.mock('../hooks/useQuickAssistantHistory', () => ({
+vi.mock('@renderer/components/quickAssistant/home/hooks/useQuickAssistantHistory', () => ({
   useQuickAssistantHistory: () => ({
     topics: state.historyTopics,
     isLoading: false,
@@ -240,7 +239,7 @@ vi.mock('react-i18next', () => ({
   })
 }))
 
-vi.mock('../components/InputBar', () => ({
+vi.mock('@renderer/components/quickAssistant/home/components/InputBar', () => ({
   default: ({
     text,
     placeholder,
@@ -284,7 +283,7 @@ vi.mock('../components/InputBar', () => ({
   )
 }))
 
-vi.mock('../components/Footer', () => ({
+vi.mock('@renderer/components/quickAssistant/home/components/Footer', () => ({
   default: ({
     loading,
     onEsc,
@@ -312,14 +311,23 @@ vi.mock('../components/Footer', () => ({
   )
 }))
 
-vi.mock('../components/ClipboardPreview', () => ({
+vi.mock('@renderer/components/quickAssistant/home/components/ClipboardPreview', () => ({
   default: ({ clipboardText }: { clipboardText: string }) =>
     clipboardText ? <div data-testid="clipboard-preview">{clipboardText}</div> : null
 }))
 
-vi.mock('../../chat/ChatWindow', () => ({
-  default: ({ messages }: { messages: CherryUIMessage[] }) => (
+vi.mock('@renderer/components/quickAssistant/chat/ChatWindow', () => ({
+  default: ({
+    messages,
+    sendMessage
+  }: {
+    messages: CherryUIMessage[]
+    sendMessage: (text: string) => Promise<boolean>
+  }) => (
     <div data-testid="chat-window">
+      <button type="button" onClick={() => void sendMessage('Continue')}>
+        Inline action
+      </button>
       {messages.map((message) => (
         <div key={message.id} data-message-id={message.id}>
           {message.parts
@@ -445,7 +453,7 @@ describe('HomeWindow', () => {
     const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
     const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     try {
-      render(<HomeWindow draggable={false} />)
+      render(<HomeWindow />)
       const image = new NodeBlob(['image bytes'], { type: 'image/png' })
       fireEvent.paste(screen.getByTestId('quick-input'), { clipboardData: { files: [image] } })
       expect(await screen.findByRole('img', { name: 'image.png' })).toBeInTheDocument()
@@ -489,7 +497,7 @@ describe('HomeWindow', () => {
     const user = userEvent.setup()
     state.quickAssistantId = 'assistant-1'
 
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
     await user.click(screen.getByRole('button', { name: 'Change assistant' }))
 
     expect(state.setQuickAssistantId).toHaveBeenCalledWith('assistant-2')
@@ -500,7 +508,7 @@ describe('HomeWindow', () => {
     const user = userEvent.setup()
     state.quickAssistantId = 'assistant-1'
 
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
     await user.type(screen.getByTestId('quick-input'), 'hello')
     await user.keyboard('{Enter}')
     expect(await screen.findByTestId('chat-window')).toBeInTheDocument()
@@ -516,7 +524,7 @@ describe('HomeWindow', () => {
   it('uses an opaque floating surface for the Windows dark-mode first render', () => {
     state.theme = 'dark'
 
-    const { container } = render(<HomeWindow draggable={false} />)
+    const { container } = render(<HomeWindow />)
 
     // Windows needs the opaque floating-surface token because its native window is not transparent.
     expect(container.querySelector<HTMLElement>('[data-ui~="quick-assistant.view"]')?.style.backgroundColor).toBe(
@@ -526,7 +534,7 @@ describe('HomeWindow', () => {
 
   it('uses the configured quick model in model-only mode', () => {
     const quickModelId = state.quickModel!.id
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
 
     const input = screen.getByTestId('quick-input')
     expect(input).toHaveAttribute('placeholder', 'Ask Claude Sonnet')
@@ -540,7 +548,7 @@ describe('HomeWindow', () => {
   it('does not fall back to the default model while the quick model is unresolved', () => {
     state.quickModel = undefined
 
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
 
     expect(screen.queryByTestId('quick-input')).not.toBeInTheDocument()
     expect(state.sendMessage).not.toHaveBeenCalled()
@@ -550,17 +558,17 @@ describe('HomeWindow', () => {
     const user = userEvent.setup()
     state.quickAssistantId = 'assistant-1'
     state.saveConversations = true
-    const { rerender } = render(<HomeWindow draggable={false} />)
+    const { rerender } = render(<HomeWindow />)
 
     await user.type(screen.getByTestId('quick-input'), 'My dog is Jack')
     await user.keyboard('{Enter}')
     state.streamStatus = 'streaming'
     state.activeExecutions = [{ executionId: 'provider::model', attemptId: 1 }]
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
     state.streamStatus = 'done'
     state.activeExecutions = []
     state.liveAssistants = [{ id: 'assistant-turn-1', role: 'assistant', parts: [] }] as never[]
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
     await waitFor(() => expect(state.persistTemporaryTopic).toHaveBeenCalledWith('My dog is Jack'))
     await waitFor(() => expect(screen.getByTestId('quick-input')).not.toBeDisabled())
 
@@ -670,7 +678,7 @@ describe('HomeWindow', () => {
   })
 
   it('keeps typed input out of the clipboard preview', () => {
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
 
     fireEvent.change(screen.getByTestId('quick-input'), { target: { value: 'hello' } })
 
@@ -679,7 +687,7 @@ describe('HomeWindow', () => {
   })
 
   it('binds dictation to the temporary topic and replaces the live input selection without sending', async () => {
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
     await waitFor(() => expect(state.voiceTargetRegistration).not.toBeNull())
 
     const input = screen.getByTestId<HTMLInputElement>('quick-input')
@@ -704,11 +712,11 @@ describe('HomeWindow', () => {
   })
 
   it('unbinds the old input target and binds a distinct target when the temporary topic changes', async () => {
-    const { rerender, unmount } = render(<HomeWindow draggable={false} />)
+    const { rerender, unmount } = render(<HomeWindow />)
     await waitFor(() => expect(state.bindVoiceTarget).toHaveBeenCalledOnce())
 
     state.temporaryTopicId = 'temp-topic-next'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
 
     await waitFor(() => expect(state.bindVoiceTarget).toHaveBeenCalledTimes(2))
     expect(state.unbindVoiceTarget).toHaveBeenCalledOnce()
@@ -735,11 +743,11 @@ describe('HomeWindow', () => {
       }
     })
     state.autoReadUpdate.mockImplementation((input) => coordinator.update(input))
-    const view = render(<HomeWindow draggable={false} />)
+    const view = render(<HomeWindow />)
     fireEvent.change(screen.getByTestId('quick-input'), { target: { value: 'Read this aloud' } })
     fireEvent.keyDown(screen.getByTestId('quick-input'), { code: 'Enter' })
     state.activeExecutions = [{ executionId: 'provider::model', attemptId: 7 }]
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     await act(async () => {
       state.overlayOnUpdate?.('provider::model', {
         type: 'snapshot',
@@ -763,16 +771,16 @@ describe('HomeWindow', () => {
 
   it('forwards a tracked chat finish to auto-read and exposes that exact result for manual playback', async () => {
     state.autoReadEnabled = true
-    const view = render(<HomeWindow draggable={false} />)
+    const view = render(<HomeWindow />)
     const prompt = screen.getByTestId('quick-input')
     fireEvent.change(prompt, { target: { value: 'Question' } })
     fireEvent.keyDown(prompt, { key: 'Enter', code: 'Enter' })
     state.isPending = true
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     state.isPending = false
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     state.activeExecutions = [{ executionId: 'provider::model', attemptId: 7 }]
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     const message = {
       id: 'quick-result-7',
       role: 'assistant',
@@ -813,25 +821,25 @@ describe('HomeWindow', () => {
     expect(input).toHaveFocus()
 
     state.isPending = true
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     expect(screen.queryByRole('button', { name: 'Read result aloud' })).not.toBeInTheDocument()
   })
 
   it('does not infer auto-read from an execution disappearing without a finish event', () => {
     state.autoReadEnabled = true
-    const view = render(<HomeWindow draggable={false} />)
+    const view = render(<HomeWindow />)
     const prompt = screen.getByTestId('quick-input')
     fireEvent.change(prompt, { target: { value: 'Question' } })
     fireEvent.keyDown(prompt, { key: 'Enter', code: 'Enter' })
     state.isPending = true
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     state.isPending = false
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     state.activeExecutions = [{ executionId: 'provider::model', attemptId: 8 }]
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
 
     state.activeExecutions = []
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
 
     expect(state.autoReadConsume).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Read result aloud' })).not.toBeInTheDocument()
@@ -839,9 +847,9 @@ describe('HomeWindow', () => {
 
   it('marks home finishes ineligible and never offers manual playback', () => {
     state.autoReadEnabled = true
-    const view = render(<HomeWindow draggable={false} />)
+    const view = render(<HomeWindow />)
     state.activeExecutions = [{ executionId: 'provider::model', attemptId: 9 }]
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     const message = {
       id: 'home-result',
       role: 'assistant',
@@ -864,16 +872,16 @@ describe('HomeWindow', () => {
 
   it('rejects a stale completion after the temporary topic is reset', () => {
     state.autoReadEnabled = true
-    const view = render(<HomeWindow draggable={false} />)
+    const view = render(<HomeWindow />)
     const prompt = screen.getByTestId('quick-input')
     fireEvent.change(prompt, { target: { value: 'Question' } })
     fireEvent.keyDown(prompt, { key: 'Enter', code: 'Enter' })
     state.isPending = true
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     state.isPending = false
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
     state.activeExecutions = [{ executionId: 'provider::model', attemptId: 10 }]
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Escape' }))
     act(() => {
@@ -890,7 +898,7 @@ describe('HomeWindow', () => {
     })
     state.temporaryTopicId = 'temp-topic-next'
     state.activeExecutions = []
-    view.rerender(<HomeWindow draggable={false} />)
+    view.rerender(<HomeWindow />)
 
     act(() => {
       state.overlayOnFinish?.('provider::model', {
@@ -913,22 +921,22 @@ describe('HomeWindow', () => {
     const user = userEvent.setup()
     state.quickAssistantId = 'assistant-1'
     state.saveConversations = true
-    const { rerender } = render(<HomeWindow draggable={false} />)
+    const { rerender } = render(<HomeWindow />)
 
     await user.type(screen.getByTestId('quick-input'), 'Failed question')
     await user.keyboard('{Enter}')
 
     state.streamStatus = 'streaming'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
     state.streamStatus = 'error'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
     expect(state.persistTemporaryTopic).not.toHaveBeenCalled()
 
     await user.type(screen.getByTestId('quick-input'), 'Successful question')
     await user.keyboard('{Enter}')
 
     state.streamStatus = 'done'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
 
     await waitFor(() => {
       expect(state.persistTemporaryTopic).toHaveBeenCalledWith('Successful question')
@@ -940,14 +948,14 @@ describe('HomeWindow', () => {
     state.quickAssistantId = 'assistant-1'
     state.saveConversations = true
     state.persistTemporaryTopic.mockRejectedValueOnce(new Error('disk full')).mockResolvedValueOnce(undefined)
-    const { rerender } = render(<HomeWindow draggable={false} />)
+    const { rerender } = render(<HomeWindow />)
 
     await user.type(screen.getByTestId('quick-input'), 'Important question')
     await user.keyboard('{Enter}')
     state.streamStatus = 'streaming'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
     state.streamStatus = 'done'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
 
     expect(await screen.findByText('quickAssistant.errors.save_conversation_failed')).toBeInTheDocument()
 
@@ -964,14 +972,14 @@ describe('HomeWindow', () => {
     state.quickAssistantId = 'assistant-1'
     state.saveConversations = true
     state.persistTemporaryTopic.mockRejectedValueOnce(new Error('disk full'))
-    const { rerender } = render(<HomeWindow draggable={false} />)
+    const { rerender } = render(<HomeWindow />)
 
     await user.type(screen.getByTestId('quick-input'), 'Important question')
     await user.keyboard('{Enter}')
     state.streamStatus = 'streaming'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
     state.streamStatus = 'done'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
 
     const retry = await screen.findByRole('button', { name: 'common.retry' })
 
@@ -980,7 +988,7 @@ describe('HomeWindow', () => {
     expect(retry).toBeDisabled()
 
     state.streamStatus = 'streaming'
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
 
     expect(retry).toBeDisabled()
     await user.click(retry)
@@ -991,7 +999,7 @@ describe('HomeWindow', () => {
     state.saveConversations = true
     state.quickAssistantId = ''
 
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
 
     expect(state.setQuickAssistantId).toHaveBeenCalledWith('assistant-1')
     expect(screen.getByTestId('quick-input')).toHaveAttribute('placeholder', 'Ask Assistant')
@@ -1004,13 +1012,13 @@ describe('HomeWindow', () => {
     state.saveConversations = true
     state.quickAssistantId = ''
     state.assistants = []
-    const { rerender } = render(<HomeWindow draggable={false} />)
+    const { rerender } = render(<HomeWindow />)
 
     expect(state.setSaveConversations).toHaveBeenCalledWith(false)
     expect(screen.queryByTestId('quick-input')).not.toBeInTheDocument()
 
     state.saveConversations = false
-    rerender(<HomeWindow draggable={false} />)
+    rerender(<HomeWindow />)
     expect(screen.getByTestId('quick-input')).toHaveAttribute('placeholder', 'Ask Claude Sonnet')
   })
 
@@ -1040,7 +1048,7 @@ describe('HomeWindow', () => {
     state.saveConversations = false
     state.historyTopics = [{ id: 'saved-topic', name: 'Saved topic' }]
 
-    render(<HomeWindow draggable={false} />)
+    render(<HomeWindow />)
     fireEvent.keyDown(window, { code: 'BracketLeft', metaKey: true })
 
     expect(screen.queryByRole('button', { name: 'quickAssistant.history.older' })).not.toBeInTheDocument()
@@ -1052,7 +1060,10 @@ describe('HomeWindow', () => {
     state.saveConversations = true
     state.historyTopics = [{ id: 'saved-topic', name: 'Saved topic' }]
 
-    render(<HomeWindow draggable={false} />)
+    render(<QuickAssistantView />)
+    expect(screen.getByRole('button', { name: 'quickAssistant.history.older' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'quickAssistant.images.add' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change assistant' })).toBeInTheDocument()
     fireEvent.keyDown(window, { code: 'BracketLeft', metaKey: true })
 
     expect(screen.queryByText('Saved topic')).not.toBeInTheDocument()
@@ -1156,14 +1167,40 @@ describe('HomeWindow', () => {
     expect(state.stopChat).toHaveBeenCalled()
   })
 
-  it('does not dismiss the assistant embedded in the main window', async () => {
+  it('uses the quick model for an inline action without sending the draft', async () => {
     const user = userEvent.setup()
-    render(<HomeWindow draggable={false} />)
-    const input = screen.getByRole('textbox')
-    await user.type(input, 'Keep this draft')
-    await act(async () => state.ipcListeners.get('quick_assistant.dismiss')!())
-    expect(input).toHaveValue('Keep this draft')
+    render(<QuickAssistantView />)
+    await user.type(screen.getByRole('textbox'), 'Hello{Enter}')
+    await screen.findByTestId('chat-window')
+    await user.type(screen.getByRole('textbox'), 'Draft')
+    await user.click(screen.getByRole('button', { name: 'Inline action' }))
+    expect(state.sendMessage).toHaveBeenLastCalledWith(
+      { text: 'Continue' },
+      { body: { mentionedModels: ['anthropic::claude-sonnet'] } }
+    )
+    expect(screen.getByRole('textbox')).toHaveValue('Draft')
+  })
+
+  it('keeps preview controls local and never consumes native window events or screen context', () => {
+    render(<QuickAssistantView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pin' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Escape' }))
+    expect(state.ipcListeners.has('quick_assistant.dismiss')).toBe(false)
+    expect(state.ipcListeners.has('quick_assistant.shown')).toBe(false)
+    expect(state.ipcRequest).not.toHaveBeenCalledWith('quick_assistant.take_screen_context')
+    expect(state.ipcRequest).not.toHaveBeenCalledWith('quick_assistant.set_pin', expect.anything())
     expect(state.ipcRequest).not.toHaveBeenCalledWith('quick_assistant.hide')
-    expect(state.resetTemporaryTopic).not.toHaveBeenCalled()
+  })
+
+  it('keeps preview replies temporary when the floating window saves conversations', async () => {
+    state.quickAssistantId = 'assistant-1'
+    state.saveConversations = true
+    const view = render(<QuickAssistantView />)
+    await userEvent.setup().type(screen.getByRole('textbox'), 'Preview{Enter}')
+    expect(state.sendMessage).toHaveBeenCalledOnce()
+    state.streamStatus = 'done'
+    view.rerender(<QuickAssistantView />)
+    await screen.findByTestId('chat-window')
+    expect(state.persistTemporaryTopic).not.toHaveBeenCalled()
   })
 })

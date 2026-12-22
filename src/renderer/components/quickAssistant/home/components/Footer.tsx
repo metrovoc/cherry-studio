@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleArrowLeft, Copy, Loader2, Pin, Volume2 } from 'lucide-react'
+import { ArrowLeft, ArrowRightToLine, CircleArrowLeft, Copy, Loader2, Pin, Volume2 } from 'lucide-react'
 import type { ButtonHTMLAttributes, FC, RefObject } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { useTranslation } from 'react-i18next'
@@ -6,29 +6,33 @@ import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@cherrystudio/ui'
 
 interface FooterProps {
+  shortcutScopeRef?: RefObject<HTMLDivElement | null>
   route: string
+  canSwitchAssistant?: boolean
   canUseBackspace?: boolean
   loading?: boolean
   setIsPinned: (isPinned: boolean) => void
   isPinned: boolean
   clearClipboard?: () => void
   onEsc: () => void
+  onSwitchAssistant?: () => void
   onCopy?: () => void
   onReadAloud?: () => void
-  shortcutScopeRef?: RefObject<HTMLDivElement | null>
 }
 
 const Footer: FC<FooterProps> = ({
+  shortcutScopeRef,
   route,
+  canSwitchAssistant,
   canUseBackspace,
   loading,
   clearClipboard,
   onEsc,
+  onSwitchAssistant,
   setIsPinned,
   isPinned,
   onCopy,
-  onReadAloud,
-  shortcutScopeRef
+  onReadAloud
 }) => {
   const { t } = useTranslation()
 
@@ -48,7 +52,8 @@ const Footer: FC<FooterProps> = ({
   }
 
   return (
-    <div className="drag flex flex-row justify-between py-1.5 text-xs text-muted-foreground">
+    <div
+      className={`flex flex-row justify-between py-1.5 text-xs text-muted-foreground ${shortcutScopeRef ? 'nodrag' : 'drag'}`}>
       <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
         <FooterAction onClick={onEsc}>
           {loading ? (
@@ -64,6 +69,12 @@ const Footer: FC<FooterProps> = ({
                 : t('quickAssistant.footer.esc_back')
           })}
         </FooterAction>
+        {canSwitchAssistant && (
+          <FooterAction onClick={onSwitchAssistant}>
+            <ArrowRightToLine size={14} className="text-foreground" />
+            {t('quickAssistant.footer.tab_switch')}
+          </FooterAction>
+        )}
         {route === 'home' && !canUseBackspace && (
           <FooterAction onClick={() => clearClipboard!()}>
             <ArrowLeft size={14} />

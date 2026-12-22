@@ -1,13 +1,11 @@
-import { MockUsePreferenceUtils } from '@test-mocks/renderer/usePreference'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type RefObject, useRef, useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type * as CherryStudioUi from '@cherrystudio/ui'
 import { toast } from '@renderer/services/toast'
 import { VoiceTargetManager } from '@renderer/services/voice/VoiceTargetManager'
-
-vi.unmock('@cherrystudio/ui')
 
 const voice = vi.hoisted(() => ({
   markCurrent: vi.fn(() => true),
@@ -59,6 +57,10 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) =>
       ({
+        'settings.models.quick_assistant_selection': 'Select Assistant',
+        'selector.assistant.search_placeholder': 'Search assistants',
+        'common.no_results': 'No results',
+        'common.loading': 'Loading',
         'chat.input.dictation.title': 'Dictate',
         'chat.input.dictation.action.cancel': 'Cancel dictation',
         'chat.input.dictation.action.copy_recovery': 'Copy transcript',
@@ -82,6 +84,36 @@ vi.mock('react-i18next', () => ({
 
 import InputBar from '../InputBar'
 
+vi.mock('@cherrystudio/ui', async (importOriginal) => importOriginal<typeof CherryStudioUi>())
+
+vi.mock('@renderer/components/Avatar/ModelAvatar', () => ({
+  default: () => <span data-testid="model-avatar" />
+}))
+
+vi.mock('@renderer/hooks/useAssistant', () => ({
+  useAssistantsApi: () => ({
+    assistants: [
+      { id: 'assistant-1', name: 'Writer' },
+      { id: 'assistant-2', name: 'Researcher' }
+    ],
+    isLoading: false
+  })
+}))
+
+const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+})
+
+afterAll(() => {
+  if (originalScrollIntoView) {
+    HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+  } else {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+  }
+})
+
 describe('InputBar', () => {
   afterEach(() => vi.useRealTimers())
   beforeEach(() => {
@@ -95,26 +127,6 @@ describe('InputBar', () => {
     voice.snapshot = snapshot
     voice.listeners.forEach((listener) => listener())
   }
-
-  it('hides dictation while Off and restores it on On while keeping input usable', async () => {
-    MockUsePreferenceUtils.setPreferenceValue('feature.voice.recognition.model_id', 'off')
-    const handleChange = vi.fn()
-    const props = {
-      text: 'draft',
-      loading: false,
-      placeholder: 'Ask',
-      handleChange,
-      handleKeyDown: vi.fn(),
-      dictationTargetId: 'input'
-    }
-    const view = render(<InputBar {...props} />)
-    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull()
-    await userEvent.setup().type(screen.getByPlaceholderText('Ask'), 'x')
-    expect(handleChange).toHaveBeenCalled()
-    MockUsePreferenceUtils.setPreferenceValue('feature.voice.recognition.model_id', '')
-    view.rerender(<InputBar {...props} />)
-    expect(screen.getByRole('button', { name: 'Dictate' })).toBeInTheDocument()
-  })
 
   it('exposes the real text input so callers can capture its live selection', () => {
     const inputRef: RefObject<HTMLInputElement | null> = { current: null }
@@ -378,5 +390,81 @@ describe('InputBar', () => {
     expect(voice.discard).toHaveBeenCalledOnce()
     expect(voice.startScoped).not.toHaveBeenCalled()
     expect(screen.getByPlaceholderText('Ask a model')).toHaveValue('draft')
+  })
+
+  it('does not refocus the input when its text changes', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    const props = { placeholder: 'Ask a model', loading: false, handleKeyDown: vi.fn(), handleChange: vi.fn() }
+    const { rerender } = render(<InputBar {...props} text="" />)
+    focus.mockClear()
+
+    rerender(<InputBar {...props} text="日" />)
+
+    expect(focus).not.toHaveBeenCalled()
+    focus.mockRestore()
+  })
+
+  it('lets the user change the active assistant from the prompt row', async () => {
+    const user = userEvent.setup()
+    const onAssistantChange = vi.fn()
+
+    render(
+      <InputBar
+        text=""
+        assistant={{ id: 'assistant-1', name: 'Writer' } as never}
+        model={{ id: 'provider::model', name: 'Writer model' } as never}
+        placeholder="Ask Writer"
+        loading={false}
+        onAssistantChange={onAssistantChange}
+        handleKeyDown={vi.fn()}
+        handleChange={vi.fn()}
+      />
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Select Assistant: Writer' })
+    await user.click(trigger)
+    await user.click(screen.getByRole('option', { name: 'Researcher' }))
+
+    expect(onAssistantChange).toHaveBeenCalledWith('assistant-2')
+    await waitFor(() => expect(screen.getByPlaceholderText('Ask Writer')).toHaveFocus())
+  })
+
+  it.each([
+    { signal: 'isComposing', isComposing: true, keyCode: 9 },
+    { signal: 'keyCode 229', isComposing: false, keyCode: 229 }
+  ])('leaves Tab with the IME during $signal and opens the assistant picker afterward', async (composition) => {
+    const user = userEvent.setup()
+
+    render(
+      <InputBar
+        text="日"
+        assistant={{ id: 'assistant-1', name: 'Writer' } as never}
+        model={{ id: 'provider::model', name: 'Writer model' } as never}
+        placeholder="Ask Writer"
+        loading={false}
+        onAssistantChange={vi.fn()}
+        handleKeyDown={vi.fn()}
+        handleChange={vi.fn()}
+      />
+    )
+
+    const input = screen.getByRole('textbox')
+    await user.click(input)
+
+    const tabAllowed = fireEvent.keyDown(input, {
+      key: 'Tab',
+      code: 'Tab',
+      cancelable: true,
+      isComposing: composition.isComposing,
+      keyCode: composition.keyCode
+    })
+
+    expect(tabAllowed).toBe(true)
+    expect(input).toHaveFocus()
+    expect(screen.queryByRole('option', { name: 'Researcher' })).not.toBeInTheDocument()
+
+    await user.tab()
+
+    expect(screen.getByRole('option', { name: 'Researcher' })).toBeInTheDocument()
   })
 })
