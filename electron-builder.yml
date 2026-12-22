@@ -259,26 +259,14 @@ artifactBuildCompleted: scripts/packaging/artifact-build-completed.js
 releaseInfo:
   releaseNotes: |
     <!--LANG:en-->
-    Cherry Studio 2.2.11 - Phrase and Selection Assistant
+    Cherry Studio 2.2.12 - Quick Assistant
 
-    ✨ New Features
-    - [Selection Assistant] Phrase explains vocabulary with translations and examples in the app language. It uses your default model and has editable prompts. Choose Add Phrase in settings to try it with your existing toolbar.
-    - [Notes] Save selected text and the assistant’s answer together in a note.
-    - [Quick Assistant] Try Quick Assistant directly in Settings. Screen capture and saved conversations stay in the floating window.
-
-    💄 Improvements
-    - [Selection Assistant] New installations start with Phrase, Explain and Translate on a compact toolbar. Result windows remember their size. You can choose whether to pin windows and save assistant conversations during setup.
-    - [Selection Assistant] The built-in Explain action gives shorter answers. Existing custom actions, order and assistant assignments are preserved.
+    🐛 Bug Fixes
+    - [Quick Assistant] Removed the colored rectangle around the floating window’s input field. The text cursor still shows where you can type.
 
     <!--LANG:zh-CN-->
-    Cherry Studio 2.2.11 - 划词助手新增词语详解
+    Cherry Studio 2.2.12 - 快捷助手
 
-    ✨ 新功能
-    - [划词助手] Phrase 使用默认模型，以应用当前语言讲解词语，并提供翻译和例句。提示词可编辑。已有用户可在设置中将 Phrase 添加到现有工具栏。
-    - [笔记] 可将选中的原文和助手的回答一起保存为笔记。
-    - [快捷助手] 可直接在设置中体验快捷助手。屏幕截图和已保存的对话仍在悬浮窗中使用。
-
-    💄 改进
-    - [划词助手] 新安装时默认使用紧凑工具栏，依次显示 Phrase、解释和翻译，结果窗口会记住大小。初次设置时可选择是否自动置顶窗口和保存助手对话。
-    - [划词助手] 内置的解释操作会给出更简洁的回答。升级时保留已有的自定义操作、排列顺序和助手绑定。
+    🐛 问题修复
+    - [快捷助手] 移除了悬浮窗输入框获得焦点时出现的彩色边框，保留文本光标以指示输入位置。
     <!--LANG:END-->
