@@ -1,11 +1,13 @@
 import type { FC } from 'react'
+import { useTranslation } from 'react-i18next'
 
-import { ReorderableList } from '@cherrystudio/ui'
+import { Button, ReorderableList } from '@cherrystudio/ui'
 import { usePreference } from '@data/hooks/usePreference'
 import SelectionToolbarView from '@renderer/components/selection/SelectionToolbarView'
 import { SettingDivider, SettingGroup } from '@renderer/components/SettingsPrimitives'
 import { useExitPresence } from '@renderer/hooks/useExitPresence'
 import { useTheme } from '@renderer/hooks/useTheme'
+import { settingsFlatDividerClassName, settingsFlatGroupClassName } from '@renderer/pages/settings/settingsStyles'
 import { DefaultPreferences } from '@shared/data/preference/preferenceSchemas'
 import type { SelectionActionItem } from '@shared/data/preference/preferenceTypes'
 import {
@@ -31,14 +33,15 @@ import SettingsActionsListHeader from './SettingsActionsListHeader'
 interface SelectionActionsListProps {
   actionItems: SelectionAction[] // List of all available actions
   setActionItems: (items: SelectionActionItem[]) => void // Function to update action items
-  showToolbarLogo: boolean
+  disabled: boolean
 }
 
 const getActionRowId = (row: ActionRow) => (row === ACTIONS_DIVIDER ? ACTIONS_DIVIDER : row.id)
 
-const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setActionItems, showToolbarLogo }) => {
+const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setActionItems, disabled }) => {
   const {
     enabledItems,
+    addPhrase,
     customItemsCount,
     isUserModalOpen,
     isSearchModalOpen,
@@ -63,60 +66,69 @@ const SelectionActionsList: FC<SelectionActionsListProps> = ({ actionItems, setA
   } = useActionItems(actionItems, setActionItems)
 
   const { theme } = useTheme()
+  const { t } = useTranslation()
+  const [showToolbarLogo] = usePreference('feature.selection.show_toolbar_logo')
   const [isCompact] = usePreference('feature.selection.compact')
   const userModal = useExitPresence(isUserModalOpen ? true : null)
 
-  if (actionItems.length === 0) {
+  if (!disabled && actionItems.length === 0) {
     setActionItems(DefaultPreferences.default['feature.selection.action_items'])
   }
 
   return (
-    <SettingGroup theme={theme}>
-      <SettingsActionsListHeader
-        customItemsCount={customItemsCount}
-        maxCustomItems={MAX_CUSTOM_ITEMS}
-        onReset={handleReset}
-        onAdd={handleAddNewAction}
-      />
-
-      <SettingDivider />
-
-      <SelectionActionModelSettings />
-
-      <div className="my-6 flex items-center justify-center">
-        <SelectionToolbarView
-          actionItems={actionItems.filter((item) => item.enabled)}
-          isCompact={isCompact}
-          handleAction={() => {}}
-          copyIconStatus="normal"
-          copyIconAnimation="none"
-          showLogo={showToolbarLogo}
+    <SettingGroup theme={theme} variant="plain" className={settingsFlatGroupClassName}>
+      <fieldset disabled={disabled} className="min-w-0 disabled:opacity-60">
+        <SettingsActionsListHeader
+          customItemsCount={customItemsCount}
+          maxCustomItems={MAX_CUSTOM_ITEMS}
+          onReset={handleReset}
+          onAdd={handleAddNewAction}
         />
-      </div>
-
-      <ReorderableList
-        items={actionRows}
-        getId={getActionRowId}
-        onReorder={handleReorderRows}
-        isItemDragDisabled={(row) => row === ACTIONS_DIVIDER || (row.enabled && enabledItems.length === 1)}
-        gap={8}
-        itemStyle={{ cursor: 'default' }}
-        className="mb-4"
-        renderItem={(row) =>
-          row === ACTIONS_DIVIDER ? (
-            <ActionsListDivider enabledCount={enabledItems.length} maxEnabled={MAX_ENABLED_ITEMS} />
-          ) : (
-            <ActionsListItem
-              item={row}
-              dragDisabled={row.enabled && enabledItems.length === 1}
-              onEdit={handleEditActionItem}
-              onDelete={handleDeleteActionItem}
-              getSearchEngineInfo={getSearchEngineInfo}
-              getAgentInfo={getAgentInfo}
+        <SettingDivider className={settingsFlatDividerClassName} />
+        <SelectionActionModelSettings />
+        {addPhrase && (
+          <Button variant="outline" size="sm" onClick={addPhrase}>
+            {t('selection.settings.actions.add_phrase')}
+          </Button>
+        )}
+        {!disabled && (
+          <div className="flex min-h-16 items-center justify-center py-2">
+            <SelectionToolbarView
+              actionItems={actionItems.filter((item) => item.enabled)}
+              showLogo={showToolbarLogo}
+              isCompact={isCompact}
+              handleAction={() => {}}
+              copyIconStatus="normal"
+              copyIconAnimation="none"
             />
-          )
-        }
-      />
+          </div>
+        )}
+        <ReorderableList
+          items={actionRows}
+          getId={getActionRowId}
+          onReorder={handleReorderRows}
+          isItemDragDisabled={(row) =>
+            disabled || row === ACTIONS_DIVIDER || (row.enabled && enabledItems.length === 1)
+          }
+          gap={0}
+          // The row wrapper is the keyboard drag stop; the radius keeps its focus halo from being square.
+          itemStyle={{ cursor: 'default', borderRadius: 'var(--radius-md)' }}
+          renderItem={(row) =>
+            row === ACTIONS_DIVIDER ? (
+              <ActionsListDivider enabledCount={enabledItems.length} maxEnabled={MAX_ENABLED_ITEMS} />
+            ) : (
+              <ActionsListItem
+                item={row}
+                dragDisabled={disabled || (row.enabled && enabledItems.length === 1)}
+                onEdit={handleEditActionItem}
+                onDelete={handleDeleteActionItem}
+                getSearchEngineInfo={getSearchEngineInfo}
+                getAgentInfo={getAgentInfo}
+              />
+            )
+          }
+        />
+      </fieldset>
 
       {userModal.isPresent && (
         <SelectionActionUserModal

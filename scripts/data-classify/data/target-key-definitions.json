@@ -622,7 +622,7 @@
     {
       "targetKey": "feature.selection.show_toolbar_logo",
       "type": "boolean",
-      "defaultValue": true,
+      "defaultValue": false,
       "status": "classified",
       "description": "Show the Cherry Studio logo in the Selection Assistant toolbar"
     },

@@ -483,6 +483,7 @@ export const aiRequestSchemas = {
           fastMode: z.boolean().optional(),
           followUp: z.boolean().optional(),
           oneShot: z.boolean().optional(),
+          systemPrompt: z.string().optional(),
           resendUnsentMessageId: z.uuid().optional()
         }),
         z.object({

@@ -37,6 +37,7 @@ export interface AiChatRequestBody extends AssistantTurnOptions {
   followUp?: boolean
   /** Temporary chats: the window shows this reply but cannot send another message, so inline UI is not offered. */
   oneShot?: boolean
+  systemPrompt?: string
 }
 
 // ── Push payloads (Main → Renderer) ─────────────────────────────────
@@ -237,6 +238,7 @@ export type AiStreamOpenRequest = {
       followUp?: boolean
       /** Temporary chats: the window shows this reply but cannot send another message, so inline UI is not offered. */
       oneShot?: boolean
+      systemPrompt?: string
       /** Agent sessions: replace this paused user input when the new attempt is saved. */
       resendUnsentMessageId?: string
     }

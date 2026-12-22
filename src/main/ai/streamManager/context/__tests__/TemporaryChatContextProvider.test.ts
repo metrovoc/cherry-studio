@@ -218,6 +218,20 @@ describe('TemporaryChatContextProvider', () => {
     expect(prepared.models[0].request.knowledgeBaseIds).toEqual(['kb-1', 'kb-2'])
   })
 
+  it('sends the one-shot instruction as system context with the configured default model', async () => {
+    getTopicMock.mockReturnValue({ id: '1' })
+    const prepared = await provider.prepareDispatch(
+      makeSubscriber(),
+      openReq({ oneShot: true, systemPrompt: 'Explain phrases' }),
+      { hasLiveStream: false }
+    )
+    expect(prepared.models[0].request).toMatchObject({
+      system: 'Explain phrases',
+      uniqueModelId: 'openai::gpt-4o',
+      messages: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }]
+    })
+  })
+
   it('passes a one-shot window on to the request, so it is not offered inline UI', async () => {
     const prepared = await provider.prepareDispatch(makeSubscriber(), openReq({ oneShot: true }), {
       hasLiveStream: false

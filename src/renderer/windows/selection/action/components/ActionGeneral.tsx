@@ -41,8 +41,9 @@ interface Props {
 }
 
 const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
-  const { t } = useTranslation()
-  const [language] = usePreference('app.language')
+  const { t, i18n } = useTranslation()
+  const [preferredLanguage] = usePreference('app.language')
+  const language = preferredLanguage ?? i18n.resolvedLanguage ?? i18n.language
   const [saveConversations] = usePreference('feature.selection.save_conversations')
   const [showOriginal, setShowOriginal] = useState(false)
 
@@ -68,6 +69,10 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
     assistantId: chosenAssistantId
   })
 
+  const systemPrompt =
+    !action.isBuiltIn && action.runner === SELECTION_ACTION_RUNNER.DEFAULT
+      ? action.systemPrompt?.replaceAll('{{language}}', () => language)
+      : undefined
   const promptContent = useMemo(() => {
     if (action.isBuiltIn) {
       switch (action.id) {
@@ -176,8 +181,16 @@ const ActionGeneral: FC<Props> = React.memo(({ action, sourceEntityId }) => {
     setRequestStartedAt(new Date().toISOString())
     setIsPreparing(true)
     // topicId is captured by the command hook; Main resolves assistant/model from topic.assistantId.
-    void sendMessage({ text: promptContent }, { body: { oneShot: true } })
-  }, [chosenAssistantId, promptContent, ready, sendMessage, temporaryTopicId, waitingForConfiguredAssistant])
+    void sendMessage({ text: promptContent }, { body: { oneShot: true, systemPrompt } })
+  }, [
+    chosenAssistantId,
+    promptContent,
+    systemPrompt,
+    ready,
+    sendMessage,
+    temporaryTopicId,
+    waitingForConfiguredAssistant
+  ])
 
   useEffect(() => {
     // Kick the result-renderer chunk off immediately — rendering waits for the

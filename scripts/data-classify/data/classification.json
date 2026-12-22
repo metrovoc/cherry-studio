@@ -703,7 +703,7 @@
         {
           "originalKey": "isCompact",
           "type": "boolean",
-          "defaultValue": false,
+          "defaultValue": true,
           "status": "classified",
           "category": "preferences",
           "targetKey": "feature.selection.compact"
@@ -735,7 +735,7 @@
         {
           "originalKey": "isRemeberWinSize",
           "type": "boolean",
-          "defaultValue": false,
+          "defaultValue": true,
           "status": "classified",
           "category": "preferences",
           "targetKey": "feature.selection.remember_win_size"
@@ -768,13 +768,7 @@
           "originalKey": "actionItems",
           "type": "PreferenceTypes.SelectionActionItem[]",
           "defaultValue": [
-            {
-              "enabled": true,
-              "icon": "languages",
-              "id": "translate",
-              "isBuiltIn": true,
-              "name": "selection.action.builtin.translate"
-            },
+            "VALUE: PreferenceTypes.PHRASE_ACTION",
             {
               "enabled": true,
               "icon": "file-question",
@@ -784,13 +778,20 @@
             },
             {
               "enabled": true,
+              "icon": "languages",
+              "id": "translate",
+              "isBuiltIn": true,
+              "name": "selection.action.builtin.translate"
+            },
+            {
+              "enabled": false,
               "icon": "scan-text",
               "id": "summary",
               "isBuiltIn": true,
               "name": "selection.action.builtin.summary"
             },
             {
-              "enabled": true,
+              "enabled": false,
               "icon": "search",
               "id": "search",
               "isBuiltIn": true,
@@ -798,14 +799,14 @@
               "searchEngine": "Google|https://www.google.com/search?q={{queryString}}"
             },
             {
-              "enabled": true,
+              "enabled": false,
               "icon": "clipboard-copy",
               "id": "copy",
               "isBuiltIn": true,
               "name": "selection.action.builtin.copy"
             },
             {
-              "enabled": true,
+              "enabled": false,
               "icon": "bot",
               "id": "ask-agent",
               "isBuiltIn": true,

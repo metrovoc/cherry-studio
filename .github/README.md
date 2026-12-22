@@ -32,7 +32,8 @@ Everything not listed here is upstream Cherry Studio. Each release is rebased on
 
 **Selection Assistant**
 
-- Result conversations can be saved, and the toolbar can be customized.
+- New installations start with Phrase, Explain and Translate on a compact toolbar. Phrase uses your default model and responds in the app language. You can edit both prompts.
+- Existing installations keep their actions. To add Phrase, open Selection Assistant settings and choose **Add Phrase**. Conversation saving applies to assistant-backed actions.
 - Shortcuts dismiss all result windows at once, and shortcut settings take less space.
 - Result windows stay above the app you selected text in, including full-screen Spaces, without bringing the main window forward.
 
@@ -94,6 +95,7 @@ These parts belong to the fork. Keep them through every rebase, and keep the for
   - `FEEDBACK_GITHUB_URL` in `src/renderer/components/feedback/FeedbackDialog.tsx`.
   - The feedback and releases items in `src/main/services/AppMenuService.ts`.
 - **macOS window behavior:** `packages/macos-panel/` and `patches/selection-hook@*.patch`.
+- **Selection Assistant:** editable Phrase, concise Explain, toolbar defaults and onboarding choices in the selection settings, preference definitions and one-shot request path.
 - **Quick Assistant images:** attachment controls and screen context in `src/renderer/windows/quickAssistant/`, `src/main/services/QuickAssistantService.ts`, and their settings, IPC schemas, and preference definitions.
 - **Model catalog:** fork models in `packages/provider-registry/` and catalog publishing in `scripts/publishRegistryCatalog.js`.
 

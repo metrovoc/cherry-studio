@@ -206,6 +206,29 @@ describe('ActionGeneral', () => {
     expect(state.temporaryTopicOptions.at(-1)).toEqual({ enabled: true, assistantId: undefined })
   })
 
+  it('keeps the language instruction separate from literal selected text on the default model', async () => {
+    state.quickAssistantId = 'other'
+    const selectedText = '{{language}} $&'
+    render(
+      <ActionGeneral
+        sourceEntityId="test-session"
+        action={createCustomAction({
+          runner: 'default',
+          prompt: 'Selected text: {{text}}',
+          systemPrompt: 'Respond in {{language}}',
+          selectedText
+        })}
+      />
+    )
+    await waitFor(() =>
+      expect(state.sendMessage).toHaveBeenCalledWith(
+        { text: 'Selected text: {{language}} $&' },
+        { body: { oneShot: true, systemPrompt: 'Respond in en-US' } }
+      )
+    )
+    expect(state.temporaryTopicOptions.at(-1)?.assistantId).toBeUndefined()
+  })
+
   it('interpolates selected text literally into every custom prompt placeholder', async () => {
     const selectedText = "$$E=mc^2$$ | $& | $` | $' | {{text}}"
     const prompt = 'Before {{text}} / {{text}} after'

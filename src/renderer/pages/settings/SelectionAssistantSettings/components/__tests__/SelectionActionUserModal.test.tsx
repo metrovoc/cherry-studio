@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AgentWorkspaceEntity } from '@shared/data/api/schemas/agentWorkspaces'
+import { PHRASE_ACTION } from '@shared/data/preference/preferenceTypes'
 import type { CustomSelectionAction } from '@shared/types/selection'
 
 import SelectionActionUserModal from '../SelectionActionUserModal'
@@ -77,6 +78,23 @@ const WORKSPACE: AgentWorkspaceEntity = {
 describe('SelectionActionUserModal', () => {
   beforeEach(() => {
     MockUseDataApiUtils.mockQueryData('/agent-workspaces', [WORKSPACE])
+  })
+
+  it('edits the Phrase system instruction independently of the selected-text template', () => {
+    const onOk = vi.fn()
+    render(<SelectionActionUserModal isModalOpen editingAction={PHRASE_ACTION} onOk={onOk} onCancel={vi.fn()} />)
+    const instruction = screen.getByLabelText('agent.right_pane.info.context_categories.system_prompt')
+    expect(instruction).toHaveValue(PHRASE_ACTION.systemPrompt)
+    fireEvent.change(instruction, { target: { value: 'Define in {{language}}' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.confirm' }))
+    expect(onOk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'phrase',
+        systemPrompt: 'Define in {{language}}',
+        prompt: 'Selected text: {{text}}',
+        runner: 'default'
+      })
+    )
   })
 
   it('submits the complete long prompt', () => {

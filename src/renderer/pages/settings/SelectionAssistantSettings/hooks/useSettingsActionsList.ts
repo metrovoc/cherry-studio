@@ -7,7 +7,7 @@ import { popup } from '@renderer/services/popup'
 import { getAgentAvatarFromConfiguration } from '@renderer/utils/agent'
 import { getSelectionActionAgent, type SelectionActionAgentIssue } from '@renderer/utils/selectionAction'
 import { DefaultPreferences } from '@shared/data/preference/preferenceSchemas'
-import type { SelectionActionItem } from '@shared/data/preference/preferenceTypes'
+import { PHRASE_ACTION, type SelectionActionItem } from '@shared/data/preference/preferenceTypes'
 import {
   type AskAgentSelectionAction,
   type CustomSelectionAction,
@@ -56,6 +56,14 @@ export const useActionItems = (
   const enabledItems = useMemo(() => initialItems?.filter((item) => item.enabled) ?? [], [initialItems])
   const disabledItems = useMemo(() => initialItems?.filter((item) => !item.enabled) ?? [], [initialItems])
   const customItemsCount = useMemo(() => initialItems?.filter((item) => !item.isBuiltIn).length ?? 0, [initialItems])
+
+  const hasPhrase = initialItems?.some(
+    (item) => item.id === PHRASE_ACTION.id || item.name.trim().toLowerCase() === 'phrase'
+  )
+  const addPhrase =
+    initialItems && !hasPhrase && customItemsCount < MAX_CUSTOM_ITEMS
+      ? () => setActionItems([...initialItems, { ...PHRASE_ACTION, enabled: enabledItems.length < MAX_ENABLED_ITEMS }])
+      : undefined
 
   const handleEditActionItem = (item: SelectionAction) => {
     if (item.isBuiltIn) {
@@ -133,7 +141,15 @@ export const useActionItems = (
     if (!confirmed) return
 
     const userItems = initialItems.filter((item) => !item.isBuiltIn).map((item) => ({ ...item, enabled: false }))
-    setActionItems([...DefaultPreferences.default['feature.selection.action_items'], ...userItems])
+    const defaults = DefaultPreferences.default['feature.selection.action_items'].filter(
+      (item) => item.isBuiltIn || !hasPhrase
+    )
+    const phrase = initialItems.find((item) => item.id === PHRASE_ACTION.id)
+    setActionItems(
+      phrase
+        ? [{ ...phrase, enabled: true }, ...defaults, ...userItems.filter((item) => item.id !== phrase.id)]
+        : [...defaults, ...userItems]
+    )
   }
 
   const actionRows = useMemo<ActionRow[]>(
@@ -171,6 +187,7 @@ export const useActionItems = (
   }
 
   return {
+    addPhrase,
     enabledItems,
     customItemsCount,
     isUserModalOpen,

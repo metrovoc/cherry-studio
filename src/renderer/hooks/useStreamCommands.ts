@@ -67,7 +67,7 @@ export function useStreamCommands(topicId: string, onError?: (error: Error) => v
         serviceTier: body.serviceTier,
         ...(body.fastMode ? { fastMode: true } : {}),
         ...(body.followUp ? { followUp: true } : {}),
-        ...(body.oneShot ? { oneShot: true } : {})
+        ...(body.oneShot ? { oneShot: true, systemPrompt: body.systemPrompt } : {})
       })
     },
     [dispatch, topicId]

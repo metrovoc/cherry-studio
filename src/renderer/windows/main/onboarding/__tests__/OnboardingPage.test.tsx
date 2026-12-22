@@ -236,6 +236,10 @@ describe('OnboardingPage', () => {
 
     expect(screen.getByRole('heading', { name: 'onboarding.select_model.title' })).toBeInTheDocument()
     expect(screen.getByTestId('model-settings')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'selection.settings.window.auto_pin.title' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'selection.settings.window.save_conversations.title' }))
+    await waitFor(() => expect(MockUsePreferenceUtils.getPreferenceValue('feature.selection.auto_pin')).toBe(true))
+    expect(MockUsePreferenceUtils.getPreferenceValue('feature.selection.save_conversations')).toBe(true)
 
     fireEvent.click(screen.getByRole('button', { name: /onboarding\.select_model\.start/ }))
 

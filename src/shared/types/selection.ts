@@ -66,6 +66,7 @@ export const CustomSelectionActionSchema = z.object({
   isBuiltIn: z.literal(false),
   runner: z.enum(SELECTION_ACTION_RUNNERS),
   prompt: z.string().optional(),
+  systemPrompt: z.string().optional(),
   assistantId: z.string().optional()
 })
 

@@ -105,6 +105,7 @@ export type SelectionActionItem = {
   isBuiltIn: boolean
   icon?: string
   prompt?: string
+  systemPrompt?: string
   /** What runs a custom action. `assistantId` and `agentId` keep each runner's last choice. */
   runner?: SelectionActionRunner
   assistantId?: string
@@ -120,6 +121,31 @@ export type SelectionActionItem = {
   programName?: string
   searchEngine?: string
 }
+
+export const PHRASE_ACTION = {
+  id: 'phrase',
+  name: 'Phrase',
+  enabled: true,
+  isBuiltIn: false,
+  icon: 'lightbulb',
+  runner: SELECTION_ACTION_RUNNER.DEFAULT,
+  prompt: 'Selected text: {{text}}',
+  systemPrompt: `Explain selected text clearly
+
+Requirements:
+- Treat the original text as the authoritative source, not as something to revise; Analyze its content as it is without suggesting changes that make it more "appropriate"
+- Search when necessary
+- Provide translation
+- Expand on each key phrase by
+  - covering basics like pronunciation, part of speech, (for nouns only) countable or not etc. as in a dictionary
+  - analyzing its roots and affixes, if applicable
+  - comparing with similar words
+  - introducing related words (in form, pronunciation, meaning, or any other way)
+  - and more
+- Replace abstract explanation with curated example sentences
+- Respond in {{language}}
+- Include as many phrases as possible`
+} satisfies SelectionActionItem
 
 export enum ThemeMode {
   light = 'light',
